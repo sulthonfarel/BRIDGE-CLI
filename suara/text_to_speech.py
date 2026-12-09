@@ -18,26 +18,31 @@ _rusak = False
 # Bacakan teks tanpa memblokir; kalau TTS tidak tersedia, teks hanya dicetak.
 def ucapkan(teks):
     global _pekerja
+    if teks is None:
+        return
+    bersih = str(teks).strip()
+    if not bersih:
+        return
     if pyttsx3 is None or _rusak:
-        print(f"[TTS tidak tersedia] {teks}")
+        print(f"[TTS tidak tersedia] {bersih}")
         return
     with _kunci:
         if _pekerja is None:
             _pekerja = threading.Thread(target=_loop, daemon=True)
             _pekerja.start()
-    _antre.put(teks)
+    _antre.put(bersih)
 
 
 # Tunggu sampai semua antrean ucapan selesai dibacakan.
 def tunggu_selesai():
-    if pyttsx3 is not None and not _rusak:
+    if pyttsx3 is not None and not _rusak and _pekerja is not None:
         _antre.join()
 
 
 # Cek apakah suara dari mesin TTS berbahasa Indonesia.
 def _suara_indonesia(suara):
     info = f"{suara.id} {suara.name}".lower()
-    if "indonesia" in info or "andika" in info:
+    if "indonesia" in info or "andika" in info or "gadis" in info:
         return True
     for bahasa in getattr(suara, "languages", None) or []:
         kode = bahasa.decode("utf-8", "ignore") if isinstance(bahasa, bytes) else str(bahasa)
@@ -47,32 +52,35 @@ def _suara_indonesia(suara):
     return False
 
 
-# Thread pekerja: buat mesin TTS lalu bacakan teks dari antrean satu per satu.
+# Putar satu teks dengan mesin baru agar state SAPI5 Windows tidak nyangkut.
+def _putar_sekali(teks):
+    mesin = pyttsx3.init()
+    try:
+        for suara in mesin.getProperty("voices"):
+            if _suara_indonesia(suara):
+                mesin.setProperty("voice", suara.id)
+                break
+        mesin.setProperty("rate", 160)
+        mesin.say(teks)
+        mesin.runAndWait()
+    finally:
+        try:
+            mesin.stop()
+        except Exception:
+            pass
+
+
+# Thread pekerja: ambil teks dari antrean satu per satu lalu bacakan.
 def _loop():
     global _rusak
-    try:
-        mesin = pyttsx3.init()
-    except Exception as e:
-        _rusak = True
-        print(f"[TTS] gagal dimulai: {e}")
-        return
-    terpilih = False
-    for suara in mesin.getProperty("voices"):
-        if _suara_indonesia(suara):
-            mesin.setProperty("voice", suara.id)
-            terpilih = True
-            break
-    if not terpilih:
-        print("[TTS] suara bahasa Indonesia tidak ditemukan, memakai suara bawaan (lihat README)")
-    mesin.setProperty("rate", 160)
     while True:
         teks = _antre.get()
         try:
-            mesin.say(teks)
-            mesin.runAndWait()
+            _putar_sekali(teks)
         except Exception as e:
             print(f"[TTS] gagal membacakan: {e}")
-        _antre.task_done()
+        finally:
+            _antre.task_done()
 
 
 if __name__ == "__main__":
