@@ -155,16 +155,6 @@ Bawaannya STT memakai Whisper offline. Jika variabel lingkungan `GEMINI_API_KEY`
 - Wi-Fi kampus atau publik sering memblokir broadcast; coba hotspot HP.
 - Cek IP dengan `ipconfig` (Windows) atau `hostname -I` (Linux).
 
-## Pembagian kerja (isi nama)
-
-| Folder | Pemilik |
-|---|---|
-| `koneksi/`, `inti/`, `main.py`, `config.py` | Tech Lead |
-| `tunarungu/` | (isi) |
-| `tunanetra/` | (isi) |
-| `suara/` | (isi) |
-| `uji/` | (isi) |
-
 ## Aturan penulisan
 
 - Tiap file diawali `# Modul:` dan `# Techstack:`. Ganti atau tambah pustaka = perbarui header file, tabel techstack di README ini, dan `requirements.txt`, lalu kabari tim.
