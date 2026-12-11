@@ -23,4 +23,9 @@ def adalah_pesan_tes(obj):
 
 # Ambil teks pesan tes yang aman ditampilkan.
 def teks_pesan_tes(obj):
-    return "".join(c for c in str(obj.get("text", "")) if c.isprintable())[:200]
+    teks = str(obj.get("text", ""))
+    bersih = ""
+    for karakter in teks:
+        if karakter.isprintable():
+            bersih = bersih + karakter
+    return bersih[:200]

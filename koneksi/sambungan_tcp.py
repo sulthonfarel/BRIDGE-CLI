@@ -26,6 +26,7 @@ def terima_sambungan(srv, antrean):
             except OSError:
                 return
             antrean.put(("incoming", sock, addr[0]))
+
     threading.Thread(target=loop, daemon=True).start()
 
 
@@ -41,7 +42,18 @@ def hubungi(ip, port):
 
 # Kirim satu dict sebagai satu baris JSON.
 def kirim(sock, obj):
-    sock.sendall((json.dumps(obj, ensure_ascii=False) + "\n").encode(config.ENC))
+    teks_json = json.dumps(obj, ensure_ascii=False) + "\n"
+    sock.sendall(teks_json.encode(config.ENC))
+
+
+# Ubah satu baris byte menjadi dict lalu kirim ke antrean jika valid.
+def proses_baris(baris, sock, antrean):
+    try:
+        obj = json.loads(baris.decode(config.ENC))
+    except ValueError:
+        return
+    if type(obj) is dict:
+        antrean.put(("net", sock, obj))
 
 
 # Baca terus dari socket, laporkan ("net", sock, dict) per pesan dan ("closed", sock) saat putus.
@@ -53,18 +65,14 @@ def baca(sock, antrean):
                 potongan = sock.recv(4096)
                 if not potongan:
                     break
-                buf += potongan
+                buf = buf + potongan
                 if b"\n" not in buf and len(buf) > config.MAX_BARIS:
                     break
                 while b"\n" in buf:
                     baris, buf = buf.split(b"\n", 1)
-                    try:
-                        obj = json.loads(baris.decode(config.ENC))
-                    except ValueError:
-                        continue
-                    if isinstance(obj, dict):
-                        antrean.put(("net", sock, obj))
+                    proses_baris(baris, sock, antrean)
         except OSError:
             pass
         antrean.put(("closed", sock))
+
     threading.Thread(target=loop, daemon=True).start()
