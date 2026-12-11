@@ -1,9 +1,7 @@
 # Modul: pencatatan dan tampilan riwayat pesan (maksimal 6 pesan terakhir) untuk tunarungu.
-# Techstack: Python stdlib saja
+from tunarungu.antarmuka_teks import bersihkan_layar
 
 
-# Tambah catatan pesan ke list riwayat (default maksimal 6 pesan terakhir).
-# Referensi materi: tipe data list (.append(), slicing, len()), dictionary, kondisional if.
 def tambah_riwayat(riwayat, pengirim, pesan, arah="masuk", batas=6):
     catatan = {
         "time": pesan.get("time", "-"),
@@ -21,30 +19,38 @@ def tambah_riwayat(riwayat, pengirim, pesan, arah="masuk", batas=6):
     return riwayat
 
 
-# Tampilkan daftar riwayat pesan saat perintah /riwayat dipanggil.
-# Referensi materi: kondisional if-else, perulangan for dengan range() & len(), f-string.
+# Tampilkan halaman Riwayat di layar bersih (seperti pindah window).
 def tampilkan_riwayat(riwayat, nama_lawan="Perangkat Lawan", batas=6):
+    bersihkan_layar()
     if batas is not None and batas > 0 and len(riwayat) > batas:
         data_tampil = riwayat[-batas:]
     else:
         data_tampil = riwayat
 
     jumlah = len(data_tampil)
-    print(f"\n--- RIWAYAT ({nama_lawan}, {jumlah} pesan terakhir) ---")
+    print("  ================================================")
+    print(f"   RIWAYAT CHAT  |  {nama_lawan} ({jumlah} pesan terakhir)")
+    print("  ================================================")
 
     if jumlah == 0:
-        print("Masih kosong.")
-        return
+        print("   Belum ada pesan tersimpan.")
+    else:
+        for i in range(jumlah):
+            item = data_tampil[i]
+            nomor = i + 1
+            arah = item.get("direction", "masuk")
+            waktu = item.get("time", "-")
+            pengirim = item.get("sender", "-")
+            isi = item.get("text", "")
+            balas_ke = item.get("reply_to")
 
-    for i in range(jumlah):
-        item = data_tampil[i]
-        nomor = i + 1
-        arah = item.get("direction", "masuk")
-        waktu = item.get("time", "-")
-        pengirim = item.get("sender", "-")
-        isi = item.get("text", "")
-        balas_ke = item.get("reply_to")
+            tanda_arah = "->" if arah == "keluar" else "<-"
+            label_pengirim = "Anda" if arah == "keluar" else pengirim
+            info_balas = f" (balas #{balas_ke})" if balas_ke is not None else ""
 
-        label_pengirim = "Anda" if arah == "keluar" else pengirim
-        info_balas = f" (balas #{balas_ke})" if balas_ke is not None else ""
-        print(f"#{nomor} [{waktu}] {label_pengirim}{info_balas}: {isi}")
+            print(f"   #{nomor} {tanda_arah} [{waktu}] {label_pengirim}{info_balas}")
+            print(f"       {isi}")
+
+    print("  ------------------------------------------------")
+    print("  [0] Kembali ke chat   |   /balas <no> <teks>")
+    print("  ------------------------------------------------")
