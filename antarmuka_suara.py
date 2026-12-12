@@ -11,6 +11,7 @@ import unicodedata
 import suara_stt
 import suara_tts
 
+termios = tty = None
 if sys.platform.startswith("win"):
     import msvcrt
 else:
@@ -19,8 +20,7 @@ else:
         import termios
         import tty
     except ImportError:
-        termios = None
-        tty = None
+        pass
 
 
 # Nyalakan warna ANSI di konsol Windows 10 ke atas.
@@ -59,12 +59,17 @@ if LAYAR_PENUH:
     PUTIH = "\033[1;37m"
     REDUP = "\033[2m"
     HIJAU = "\033[38;2;46;204;113m"
+    WARNATEPI = "\033[38;2;90;140;160m"
     RESET = "\033[0m"
 else:
-    NAVY = PUTIH = REDUP = HIJAU = RESET = ""
+    NAVY = PUTIH = REDUP = HIJAU = WARNATEPI = RESET = ""
 
 EMOJI = _boleh("💬")
 BLOK = _boleh("█")
+if _boleh("│"):  # bingkai kartu memakai garis kotak bila terminal mendukung
+    KIRI_ATAS, KANAN_ATAS, KIRI_BAWAH, KANAN_BAWAH, GARIS_MENYAMPUR, GARIS_TEGAK = "┌", "┐", "└", "┘", "─", "│"
+else:
+    KIRI_ATAS, KANAN_ATAS, KIRI_BAWAH, KANAN_BAWAH, GARIS_MENYAMPUR, GARIS_TEGAK = "+", "+", "+", "+", "-", "|"
 
 IKON = {
     "pc": ("💻", "PC"), "online": ("●", "*"), "sinyal": ("📶", "wifi"),
@@ -302,9 +307,9 @@ class AntarmukaSuara:
         isi = _potong(polos, dlm) + " " * max(0, dlm - _panjang(_potong(polos, dlm)))
         isi = isi.replace(ikon("online"), f"{HIJAU}{ikon('online')}{REDUP}", 1)
         return [
-            f"{REDUP}┌{'─' * dlm}┐{RESET}",
-            f"{REDUP}│{RESET}{isi}{REDUP}│{RESET}",
-            f"{REDUP}└{'─' * dlm}┘{RESET}",
+            f"{REDUP}{KIRI_ATAS}{GARIS_MENYAMPUR * dlm}{KANAN_ATAS}{RESET}",
+            f"{REDUP}{GARIS_TEGAK}{RESET}{isi}{REDUP}{GARIS_TEGAK}{RESET}",
+            f"{REDUP}{KIRI_BAWAH}{GARIS_MENYAMPUR * dlm}{KANAN_BAWAH}{RESET}",
         ]
 
     # Satu tombol kartu; tombol terpilih memakai latar biru tua seperti desain.
@@ -316,15 +321,15 @@ class AntarmukaSuara:
         isi = _potong(kiri + " " * max(1, ruang) + kanan, dlm - 2)
         isi += " " * max(0, (dlm - 2) - _panjang(isi))
         if utama:
-            tepi = NAVY + "\033[38;2;90;140;160m"
+            tepi = NAVY + WARNATEPI
             isi_warna = NAVY + PUTIH + isi + RESET
         else:
             tepi = REDUP
             isi_warna = isi + RESET
         return [
-            f"{tepi}┌{'─' * dlm}┐{RESET}",
-            f"{tepi}│{RESET}{isi_warna}{tepi}│{RESET}",
-            f"{tepi}└{'─' * dlm}┘{RESET}",
+            f"{tepi}{KIRI_ATAS}{GARIS_MENYAMPUR * dlm}{KANAN_ATAS}{RESET}",
+            f"{tepi}{GARIS_TEGAK}{RESET}{isi_warna}{tepi}{GARIS_TEGAK}{RESET}",
+            f"{tepi}{KIRI_BAWAH}{GARIS_MENYAMPUR * dlm}{KANAN_BAWAH}{RESET}",
         ]
 
     # Tumpukan tombol layar aktif, tombol terpilih di urutan pertama bergaris terang.
