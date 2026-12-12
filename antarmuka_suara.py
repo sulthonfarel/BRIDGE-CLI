@@ -1,459 +1,667 @@
 # Modul: tampilan chat suara untuk pengguna tunanetra (bicara, hasil STT, konfirmasi, pesan masuk).
-# Techstack: Python stdlib (sys, os, time, threading, shutil, unicodedata, select, ctypes); memakai suara_stt.py dan suara_tts.py
+# Techstack: Python stdlib (os, sys, time); memakai modul suara_stt.py dan suara_tts.py
 import os
-import select
-import shutil
 import sys
-import threading
 import time
-import unicodedata
 
 import suara_stt
 import suara_tts
 
-if sys.platform.startswith("win"):
-    import msvcrt
-else:
+try:
+    import msvcrt  # baca tombol langsung tanpa Enter (Windows)
+except ImportError:
     msvcrt = None
-    try:
-        import termios
-        import tty
-    except ImportError:
-        termios = None
-        tty = None
 
-
-# Nyalakan warna ANSI di konsol Windows 10 ke atas.
-def _aktifkan_ansi():
-    if os.name != "nt":
-        return
-    try:
-        import ctypes
-        kernel32 = ctypes.windll.kernel32
-        tangan = kernel32.GetStdHandle(-11)
-        mode = ctypes.c_uint32()
-        if kernel32.GetConsoleMode(tangan, ctypes.byref(mode)):
-            kernel32.SetConsoleMode(tangan, mode.value | 0x0004)
-    except Exception:
-        pass
-
-
-# True bila terminal ini bisa menampilkan karakter tersebut.
-def _boleh(karakter):
-    enc = (sys.stdout.encoding or "utf-8").lower()
-    if "utf" in enc:
-        return True
-    if sys.stdout.isatty() and os.name == "nt":
-        return True  # konsol Windows menulis Unicode langsung
-    try:
-        karakter.encode(enc)
-        return True
-    except (UnicodeEncodeError, LookupError):
-        return False
-
-
-LAYAR_PENUH = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
-if LAYAR_PENUH:
-    _aktifkan_ansi()
-    NAVY = "\033[48;2;23;66;82m"  # biru tua tombol utama (sesuai desain)
+# Warna layar sesuai desain: biru tua untuk tombol utama (hanya bila terminal menampilkan).
+if sys.stdout.isatty():
+    if os.name == "nt":
+        os.system("")  # aktifkan warna di konsol Windows
+    NAVY = "\033[48;2;23;66;82m"  # latar tombol utama
     PUTIH = "\033[1;37m"
     REDUP = "\033[2m"
     HIJAU = "\033[38;2;46;204;113m"
+    TEPI = "\033[38;2;90;140;160m"  # garis tepi tombol utama
     RESET = "\033[0m"
 else:
-    NAVY = PUTIH = REDUP = HIJAU = RESET = ""
+    NAVY = PUTIH = REDUP = HIJAU = TEPI = RESET = ""
 
-EMOJI = _boleh("💬")
-BLOK = _boleh("█")
 
+# True bila terminal bisa menampilkan karakter tersebut.
+def mendukung(karakter):
+    if os.name == "nt" and sys.stdout.isatty():
+        return True  # konsol Windows menulis Unicode langsung
+    try:
+        karakter.encode(sys.stdout.encoding or "utf-8")
+        return True
+    except Exception:
+        return False
+
+
+EMOJI = mendukung("💬")
+KOTAK = mendukung("│")
+BLOK = mendukung("█")
+
+if KOTAK:
+    KIRI_ATAS, KANAN_ATAS = "┌", "┐"
+    KIRI_BAWAH, KANAN_BAWAH = "└", "┘"
+    GARIS_MENDATAR, GARIS_TEGAK = "─", "│"
+else:
+    KIRI_ATAS, KANAN_ATAS = "+", "+"
+    KIRI_BAWAH, KANAN_BAWAH = "+", "+"
+    GARIS_MENDATAR, GARIS_TEGAK = "-", "|"
+
+# Ikon layar: (emoji, pengganti bila terminal tidak mendukung emoji).
 IKON = {
     "pc": ("💻", "PC"), "online": ("●", "*"), "sinyal": ("📶", "wifi"),
-    "pesan": ("💬", ">"), "kirim": ("➤", ">"), "suara": ("🔊", "))"),
+    "pesan": ("💬", "<"), "kirim": ("➤", ">"), "suara": ("🔊", "))"),
     "mic": ("🎤", "mic"), "ulang": ("↻", "R"), "riwayat": ("📜", "="),
     "info": ("ℹ", "i"), "batal": ("✕", "X"), "cari": ("🔍", "?"),
     "pilih": ("▸", ">"), "enter": ("↵", "Enter"),
 }
 
-# Daftar tombol tiap layar: (ikon, label, tombol pintas, nama aksi).
+# Array tombol tiap layar: [ikon, label, tombol pintas, nama aksi]
 MENU_CHAT = [
-    ("mic", "Bicara", "Enter", "bicara"),
-    ("ulang", "Putar ulang", "P", "bacakan_akhir"),
-    ("riwayat", "Riwayat", "R", "buka_riwayat"),
-    ("info", "Status", "S", "buka_status"),
-    ("batal", "Keluar", "Esc", "keluar"),
+    ["mic", "Bicara", "Enter", "bicara"],
+    ["ulang", "Putar ulang", "P", "bacakan_pesan"],
+    ["riwayat", "Riwayat", "R", "buka_riwayat"],
+    ["info", "Status", "S", "buka_status"],
+    ["batal", "Keluar", "Esc", "keluar"],
 ]
 MENU_KONFIRMASI = [
-    ("kirim", "Kirim", "Enter", "kirim_draf"),
-    ("ulang", "Putar ulang", "P", "putar_draf"),
-    ("mic", "Bicara lagi", "B", "rekam_ulang"),
-    ("batal", "Batal", "Esc", "batal_draf"),
+    ["kirim", "Kirim", "Enter", "kirim_draf"],
+    ["ulang", "Putar ulang", "P", "bacakan_draf"],
+    ["mic", "Bicara lagi", "B", "bicara"],
+    ["batal", "Batal", "Esc", "batal_draf"],
 ]
 MENU_RIWAYAT = [
-    ("ulang", "Baca pesan", "Enter", "baca_riwayat"),
-    ("batal", "Kembali", "Esc", "kembali_chat"),
+    ["ulang", "Baca pesan", "Enter", "baca_riwayat"],
+    ["batal", "Kembali", "Esc", "kembali_chat"],
 ]
 MENU_STATUS = [
-    ("ulang", "Cek sinyal", "C", "cek_sinyal"),
-    ("info", "Tes suara", "T", "tes_suara"),
-    ("cari", "Cari perangkat", "F", "cari_perangkat"),
-    ("batal", "Kembali", "Esc", "kembali_chat"),
+    ["ulang", "Cek sinyal", "C", "cek_sinyal"],
+    ["info", "Tes suara", "T", "tes_suara"],
+    ["cari", "Cari perangkat", "F", "cari_perangkat"],
+    ["batal", "Kembali", "Esc", "kembali_chat"],
+]
+
+# Pilihan tampilan layar, dari yang paling longgar sampai paling hemat ruang.
+# Isinya (jarak antar kartu, pemisah baris, petunjuk bawah) — dipakai bila
+# terminal terlalu pendek untuk tampilan penuh supaya layar tidak menumpuk.
+TAMPILAN = [
+    (True, True, True),
+    (True, True, False),
+    (False, True, True),
+    (False, True, False),
+    (False, False, True),
+    (False, False, False),
 ]
 
 
-# Ikon sesuai kemampulan terminal (emoji atau pengganti ASCII).
+# Ikon yang cocok dengan kemampulan terminal.
 def ikon(kunci):
-    emoji, ascii_ = IKON[kunci]
-    return emoji if EMOJI else ascii_
+    if EMOJI:
+        return IKON[kunci][0]
+    return IKON[kunci][1]
 
 
-# Lebar tampilan teks (emoji dihitung 2 kolom).
-def _panjang(teks):
-    total = 0
-    for ch in teks:
-        total += 2 if unicodedata.east_asian_width(ch) in ("W", "F") else 1
-    return total
+# Lebar tampilan teks; emoji dihitung 2 kolom.
+def lebar(teks):
+    jumlah = 0
+    for huruf in teks:
+        if huruf in "💻💬🔊🎤📶":
+            jumlah = jumlah + 2
+        else:
+            jumlah = jumlah + 1
+    return jumlah
 
 
-# Potong teks agar tidak melebihi lebar maksimum.
-def _potong(teks, maks):
+# Potong teks agar muat pada lebar yang tersedia.
+def potong(teks, batas):
     hasil = ""
-    for ch in teks:
-        if _panjang(hasil + ch) > maks:
+    for huruf in teks:
+        if lebar(hasil + huruf) > batas:
             break
-        hasil += ch
+        hasil = hasil + huruf
     return hasil
 
 
-class AntarmukaSuara:
-    """Layar chat suara: pesan masuk, rekam STT, konfirmasi kirim, dan pembaca TTS."""
+# Ukuran terminal; bila gagal pakai 80 kolom x 30 baris.
+def ukuran_terminal():
+    try:
+        uk = os.get_terminal_size()
+        return uk.columns, uk.lines
+    except Exception:
+        return 80, 30
 
-    # Menyiapkan data perangkat, daftar pesan, dan fungsi dari modul lain (injeksi).
-    def __init__(
-        self,
-        nama_lawan="Laptop Dimas",
-        koneksi="Wi-Fi",
-        durasi_rekam=5,
-        pesan_awal=None,
-        fungsi_rekam=None,
-        fungsi_stt=None,
-        fungsi_tts=None,
-        fungsi_kirim=None,
-        fungsi_riwayat=None,
-        fungsi_cek_sinyal=None,
-        fungsi_cari=None,
-        bersihkan_layar=True,
-    ):
-        self.nama_lawan = nama_lawan
-        self.koneksi = koneksi
-        self.durasi_rekam = durasi_rekam
-        self.pesan = list(pesan_awal or [])
-        self.index_aktif = len(self.pesan) - 1 if self.pesan else 0
-        self.berjalan = True
 
-        self.fungsi_rekam = fungsi_rekam
-        self.fungsi_stt = fungsi_stt
-        self.fungsi_tts = suara_tts.ucapkan if fungsi_tts is None else fungsi_tts
-        self.fungsi_kirim = fungsi_kirim
-        self.fungsi_riwayat = fungsi_riwayat
-        self.fungsi_cek_sinyal = fungsi_cek_sinyal
-        self.fungsi_cari = fungsi_cari
-        self.bersihkan_layar = bersihkan_layar and LAYAR_PENUH
+KOLOM, JUMLAH_BARIS = ukuran_terminal()
+LEBAR = min(max(44, KOLOM - 1), 76)
 
-        self._kunci = threading.Lock()
-        self._layar = "chat"
-        self._pilih_menu = 0
-        self._pilih_pesan = max(0, len(self.pesan) - 1)
-        self._draf = ""
-        self._riwayat = []
-        self._status_rekam = durasi_rekam
-        self._info_sinyal = f"Terhubung dengan {nama_lawan} lewat {koneksi}"
-        self._bicara_teks = ""
-        self._bicara_mulai = 0.0
-        self._bicara_durasi = 0.0
-        self._bicara_selesai = True
-        self._bingkai_selesai = None
-        self._pertama = True
-        ukuran = shutil.get_terminal_size((80, 30))
-        self.lebar = min(max(44, ukuran.columns - 1), 76)
-        self.tinggi = max(20, ukuran.lines)
+# ---- Data program ----
+nama_lawan = "Laptop Dimas"
+koneksi = "Wi-Fi"
+durasi_rekam = 5
+pesan = []              # array berisi pesan (dictionary)
+daftar_riwayat = []     # array pesan pada layar riwayat
+layar = "chat"          # layar aktif: chat, rekam, konfirmasi, riwayat, status
+draf = ""               # hasil STT yang akan dikirim
+pilih_tombol = 0        # tombol yang sedang dipilih pada layar
+pilih_pesan = 0         # pesan terpilih pada layar chat
+pilih_riwayat = 0       # pesan terpilih pada layar riwayat
+teks_suara = ""         # teks terakhir yang dibacakan
+berjalan = True
+bingkai_lama = ""       # tampilan terakhir, supaya tidak digambar ulang
 
-    # Bacaakan teks lewat TTS; progresnya tampil sebagai bilah suara di layar.
-    def bicara(self, teks, tunggu=False):
-        if not teks:
-            return
-        with self._kunci:
-            self._bicara_teks = teks
-            self._bicara_mulai = time.time()
-            self._bicara_durasi = max(1.5, min(12.0, len(teks) / 14.0))
-            self._bicara_selesai = False
-            benang = threading.Thread(target=self._jalankan_tts, args=(teks,), daemon=True)
-            benang.start()
-        if tunggu:
-            benang.join(self._bicara_durasi + 5)
-        if not self.bersihkan_layar:
-            print(f"[Suara] {teks}")
+# ---- Fungsi dari modul lain (diisi main.py bila perlu) ----
+fungsi_tts = suara_tts.ucapkan
+fungsi_rekam = None
+fungsi_stt = None
+fungsi_kirim = None
+fungsi_riwayat = None
+fungsi_cek_sinyal = None
+fungsi_cari = None
 
-    # Jalankan fungsi TTS lalu tandai bila suara sudah selesai.
-    def _jalankan_tts(self, teks):
+
+# Bacakan teks lewat suara (TTS) dan tampilkan pada baris suara.
+def bicara(teks):
+    global teks_suara
+    if not teks:
+        return
+    teks_suara = teks
+    if not sys.stdout.isatty():
+        print("[Suara] " + teks)  # tanpa terminal: tulis saja biar kelihatan
+    if fungsi_tts:
         try:
-            if self.fungsi_tts:
-                self.fungsi_tts(teks)
+            fungsi_tts(teks)
         except Exception as err:
-            print(f"[Info TTS] {err}")
-        with self._kunci:
-            self._bicara_selesai = True
+            print("[TTS]", err)
 
-    # Baca satu tombol tanpa perlu Enter; timeout dikembalikan sebagai string kosong.
-    def ambil_tombol(self, info="Pilih: ", timeout=None):
-        if msvcrt is not None and sys.stdin.isatty():
-            if timeout is None:
-                return self._baca_windows()
-            batas = time.time() + timeout
-            while time.time() < batas:
-                if msvcrt.kbhit():
-                    return self._baca_windows()
-                time.sleep(0.05)
-            return ""
-        if termios is not None and sys.stdin.isatty():
-            return self._baca_posix(timeout)
+
+# Rekam suara lalu ubah menjadi teks (STT).
+def dengar():
+    global layar
+    layar = "rekam"
+    bicara("Silakan bicara.")  # beri tahu pengguna bahwa waktunya bicara
+    tampilkan()
+    hasil = ""
+    try:
+        if fungsi_rekam and fungsi_stt:
+            audio = fungsi_rekam(durasi_rekam)
+            hasil = (fungsi_stt(audio) or "").strip()
+        else:
+            hasil = (suara_stt.dengarkan() or "").strip()
+    except Exception as err:
+        print("[STT]", err)
+    if not hasil:
         try:
-            teks = input(info).strip().lower()
+            hasil = input("Ketik hasil bicara (simulasi): ").strip()
         except EOFError:
-            return "esc"
-        if teks in ("", "enter"):
-            return "enter"
-        if teks in ("esc", "escape"):
-            return "esc"
-        if teks in ("w", "up", "atas"):
+            hasil = ""
+    return hasil
+
+
+# Array tombol layar yang sedang aktif.
+def menu_sekarang():
+    if layar == "konfirmasi":
+        return MENU_KONFIRMASI
+    if layar == "riwayat":
+        return MENU_RIWAYAT
+    if layar == "status":
+        return MENU_STATUS
+    return MENU_CHAT
+
+
+# Kartu kepala: nama lawan, status daring, dan jenis koneksi.
+def baris_kepala():
+    dlm = LEBAR - 2
+    isi = "  " + ikon("pc") + " " + nama_lawan + "   " + ikon("online") + "   " + ikon("sinyal") + " " + koneksi
+    isi = potong(isi, dlm)
+    isi = isi + " " * (dlm - lebar(isi))
+    isi = isi.replace(ikon("online"), HIJAU + ikon("online") + REDUP, 1)
+    # Tiap baris ditutup RESET supaya warna tidak bocor ke baris berikutnya.
+    return [
+        REDUP + KIRI_ATAS + GARIS_MENDATAR * dlm + KANAN_ATAS + RESET,
+        REDUP + GARIS_TEGAK + RESET + isi + REDUP + GARIS_TEGAK + RESET,
+        REDUP + KIRI_BAWAH + GARIS_MENDATAR * dlm + KANAN_BAWAH + RESET,
+    ]
+
+
+# Satu kartu tombol; tombol terpilih memakai latar biru tua.
+def kartu_tombol(label, tanda, utama):
+    dlm = LEBAR - 2
+    kiri = "  " + label  # tanpa simbol, sesuai permintaan
+    kanan = tanda + " "
+    isi = kiri + " " * max(1, dlm - lebar(kiri) - lebar(kanan)) + kanan
+    isi = potong(isi, dlm)
+    isi = isi + " " * (dlm - lebar(isi))
+    if utama:
+        tepi = NAVY + TEPI
+        isi = NAVY + PUTIH + isi + RESET
+    else:
+        tepi = REDUP
+        isi = isi + RESET
+    return [
+        tepi + KIRI_ATAS + GARIS_MENDATAR * dlm + KANAN_ATAS + RESET,
+        tepi + GARIS_TEGAK + RESET + isi + tepi + GARIS_TEGAK + RESET,
+        tepi + KIRI_BAWAH + GARIS_MENDATAR * dlm + KANAN_BAWAH + RESET,
+    ]
+
+
+# Semua kartu tombol layar aktif; jarak antar kartu bisa dimatikan bila terminal sempit.
+def baris_menu(jarak=True):
+    baris = []
+    menu = menu_sekarang()
+    for i in range(len(menu)):
+        if jarak and i > 0:
+            baris.append("")
+        baris = baris + kartu_tombol(menu[i][1], menu[i][2], i == pilih_tombol)
+    return baris
+
+
+# Ruang baris yang tersedia untuk isi layar (pesan/riwayat/status).
+def ruang_isi(tampilan, jumlah_menu, jumlah_suara):
+    jarak, pemisah, petunjuk = tampilan
+    if jarak:
+        tinggi_menu = jumlah_menu * 4 - 1  # tiap kartu 3 baris + 1 baris jarak
+    else:
+        tinggi_menu = jumlah_menu * 3
+    tetap = 3 + (3 if pemisah else 0) + jumlah_suara + (1 if petunjuk else 0)
+    return JUMLAH_BARIS - tetap - tinggi_menu
+
+
+# Baris isi layar sesuai mode, dipotong agar tidak membuat layar menumpuk.
+def baris_isi(ruang):
+    if ruang <= 0:
+        return []
+    if layar == "konfirmasi":
+        isi = ["  " + ikon("pesan") + " " + draf]
+    elif layar == "rekam":
+        isi = ["  " + ikon("mic") + " Merekam... " + str(durasi_rekam) + " detik. Silakan bicara."]
+    elif layar == "riwayat":
+        isi = baris_riwayat(ruang)  # jendela bergesar mengikuti pesan terpilih
+    elif layar == "status":
+        isi = baris_status()[:ruang]
+    else:
+        isi = baris_pesan(ruang)
+    return isi[:ruang]
+
+
+# Gelembung pesan; pesan terbaru paling bawah, penanda pada pesan terpilih.
+def baris_pesan(batas):
+    if len(pesan) == 0:
+        return ["  (Belum ada pesan)"]
+    baris = []
+    mulai = max(0, len(pesan) - batas)
+    for i in range(mulai, len(pesan)):
+        if i == pilih_pesan:
+            tanda = ikon("pilih")
+        else:
+            tanda = " "
+        if pesan[i]["keluar"]:
+            ikon_kirim = ikon("kirim")
+        else:
+            ikon_kirim = ikon("pesan")
+        waktu = pesan[i]["waktu"]
+        kiri = "  " + tanda + " " + ikon_kirim + " " + pesan[i]["teks"]
+        sisa = LEBAR - lebar(kiri) - lebar(waktu)
+        if sisa >= 3:
+            baris.append(kiri + " " * sisa + waktu)
+        else:
+            baris.append(potong(kiri, LEBAR - lebar(waktu) - 2) + "  " + waktu)
+    return baris
+
+
+# Daftar riwayat dengan penanda pada pesan terpilih (dibatasi ruang layar).
+def baris_riwayat(ruang):
+    if len(daftar_riwayat) == 0:
+        return ["  (Riwayat kosong)"]
+    # Geser jendela daftar supaya pesan terpilih selalu terlihat.
+    mulai = max(0, min(pilih_riwayat + 1 - ruang, len(daftar_riwayat) - ruang))
+    baris = []
+    for i in range(mulai, len(daftar_riwayat)):
+        if i == pilih_riwayat:
+            tanda = ikon("pilih")
+        else:
+            tanda = " "
+        kiri = "  " + tanda + " #" + str(i + 1) + " " + daftar_riwayat[i]["pengirim"] + ": " + daftar_riwayat[i]["teks"]
+        baris.append(potong(kiri, LEBAR))
+    return baris[:ruang]
+
+
+# Status koneksi, suara (TTS), dan mikrofon (STT).
+def baris_status():
+    if suara_tts.cek_status():
+        tts = "TTS siap"
+    else:
+        tts = "TTS tidak tersedia"
+    if suara_stt.cek_status():
+        stt = "STT siap"
+    else:
+        stt = "STT tidak tersedia"
+    return [
+        "  Koneksi : Terhubung dengan " + nama_lawan + " lewat " + koneksi,
+        "  Suara     : " + tts,
+        "  Mikrofon  : " + stt,
+    ]
+
+
+# Baris suara: teks yang dibacakan beserta bilah suaranya.
+def baris_suara():
+    if teks_suara == "":
+        return []
+    if BLOK:
+        bilah = "█" * 30
+    else:
+        bilah = "#" * 30
+    teks = potong(teks_suara, LEBAR - 36)
+    return ["  " + ikon("suara") + " " + teks + " " + bilah]
+
+
+# Pilih tampilan paling longgar yang masih muat di tinggi terminal.
+def pilih_tampilan(menu, suara):
+    for coba in TAMPILAN:
+        ruang = ruang_isi(coba, len(menu), len(suara))
+        if ruang >= 1:
+            return coba, suara, ruang
+    if suara:  # terminal sangat pendek: baris suara dikorbankan dulu
+        return pilih_tampilan(menu, [])
+    return TAMPILAN[-1], [], ruang_isi(TAMPILAN[-1], len(menu), 0)
+
+
+# Susun seluruh baris layar: kepala, isi, suara, tombol, dan petunjuk.
+def susun_layar():
+    menu = menu_sekarang()
+    tampilan, suara, ruang = pilih_tampilan(menu, baris_suara())
+    jarak, pemisah, petunjuk = tampilan
+    baris = baris_kepala()
+    if pemisah:
+        baris.append("")
+    baris = baris + baris_isi(ruang)
+    if pemisah:
+        baris.append("")
+    baris = baris + suara
+    if pemisah:
+        baris.append("")
+    baris = baris + baris_menu(jarak)
+    if petunjuk:
+        baris.append("  " + ikon("enter") + " panah atas/bawah memilih tombol")
+    return "\n".join(baris)
+
+
+# Bersihkan layar lama sebelum menggambar ulang.
+def bersihkan_layar():
+    if os.name == "nt" and not os.environ.get("TERM"):
+        os.system("cls")  # cmd / PowerShell
+    else:
+        print("\033[2J\033[H", end="")  # Git Bash / Linux / macOS memakai ANSI
+
+
+# Gambar layar; hanya bila tampilan berubah supaya tidak dicetak berulang.
+def tampilkan():
+    global bingkai_lama
+    gambar = susun_layar()
+    if gambar == bingkai_lama:
+        return
+    pertama = bingkai_lama == ""
+    bingkai_lama = gambar
+    if sys.stdout.isatty():
+        bersihkan_layar()  # terminal: selalu hanya satu layar yang terlihat
+        print(gambar)
+    elif pertama:
+        # Tanpa terminal (IDE / output diarahkan ke file): gambar cukup sekali.
+        print(gambar)
+        print("[Info] Jalankan lewat terminal supaya tampilan bisa diperbarui.")
+
+
+# Baca satu tombol; di Windows langsung tanpa Enter.
+def baca_tombol():
+    if msvcrt is not None and sys.stdin.isatty():
+        batas = time.time() + 0.2
+        while time.time() < batas:
+            if msvcrt.kbhit():
+                return baca_langsung()
+            time.sleep(0.05)
+        return ""
+    try:
+        teks = input("Pilih: ").strip().lower()
+    except EOFError:
+        return "esc"
+    if teks == "" or teks == "enter":
+        return "enter"
+    if teks == "esc" or teks == "escape":
+        return "esc"
+    if teks == "up" or teks == "atas":
+        return "up"
+    if teks == "down" or teks == "bawah":
+        return "down"
+    return teks
+
+
+# Baca satu tombol yang ditekan di Windows.
+def baca_langsung():
+    tombol = msvcrt.getch()
+    if tombol == b"\r" or tombol == b"\n":
+        return "enter"
+    if tombol == b"\x1b":
+        return "esc"
+    if tombol == b"\x00" or tombol == b"\xe0":
+        arah = msvcrt.getch()
+        if arah == b"H":
             return "up"
-        if teks in ("s", "down", "bawah"):
+        if arah == b"P":
             return "down"
-        return teks
+        return ""
+    return tombol.decode("utf-8", errors="ignore").lower()
 
-    # Baca satu tombol langsung di Windows (msvcrt).
-    def _baca_windows(self):
-        ch = msvcrt.getch()
-        if ch in (b"\r", b"\n"):
-            return "enter"
-        if ch == b"\x1b":
-            return "esc"
-        if ch in (b"\x00", b"\xe0"):
-            arah = msvcrt.getch()
-            return {"H": "up", "P": "down"}.get(arah.decode("latin-1"), "")
-        return ch.decode("utf-8", errors="ignore").lower()
 
-    # Baca satu tombol langsung di Linux/macOS (termios + select untuk timeout).
-    def _baca_posix(self, timeout):
-        if timeout is not None:
-            siap, _, _ = select.select([sys.stdin], [], [], timeout)
-            if not siap:
-                return ""
-        fd = sys.stdin.fileno()
-        lama = termios.tcgetattr(fd)
+# Cari nama aksi dari tombol (pencarian linear pada array menu).
+def cari_aksi(menu, tombol):
+    if tombol == "enter":
+        return menu[pilih_tombol][3]
+    for i in range(len(menu)):
+        if menu[i][2].lower() == tombol.lower():
+            return menu[i][3]
+    return ""
+
+
+# Arahkan tombol yang ditekan ke aksi sesuai layar aktif.
+def tangani(tombol):
+    global pilih_tombol, pilih_pesan, pilih_riwayat
+    if layar == "rekam":
+        return
+    menu = menu_sekarang()
+    if tombol == "up" or tombol == "down":
+        if tombol == "up":
+            langkah = -1
+        else:
+            langkah = 1
+        if layar == "riwayat":
+            pilih_riwayat = max(0, min(len(daftar_riwayat) - 1, pilih_riwayat + langkah))
+        else:
+            pilih_tombol = (pilih_tombol + langkah) % len(menu)
+        return
+    aksi = cari_aksi(menu, tombol)
+    if aksi == "" and layar == "chat" and (tombol == "b" or tombol == "m"):
+        aksi = "bicara"
+    if aksi != "":
+        jalankan_aksi(aksi)
+
+
+# Jalankan satu aksi (kondisional pada nama aksinya).
+def jalankan_aksi(aksi):
+    global layar, draf, berjalan, daftar_riwayat, pilih_riwayat, pilih_tombol
+    if aksi == "bicara":
+        hasil = dengar()
+        if hasil:
+            draf = hasil
+            layar = "konfirmasi"
+            pilih_tombol = 0
+            bicara("Hasilnya: " + hasil)
+        else:
+            layar = "chat"
+            bicara("Tidak ada suara terdengar. Coba lagi.")
+    elif aksi == "bacakan_draf":
+        if draf == "":
+            bicara("Belum ada hasil.")
+        else:
+            bicara(draf)
+    elif aksi == "bacakan_pesan":
+        bacakan_pesan_aktif()
+    elif aksi == "kirim_draf":
+        kirim_draf()
+    elif aksi == "batal_draf":
+        draf = ""
+        layar = "chat"
+        pilih_tombol = 0
+        bicara("Dibatalkan.")
+    elif aksi == "buka_riwayat":
+        buka_riwayat()
+    elif aksi == "buka_status":
+        layar = "status"
+        pilih_tombol = 0
+        bicara("Status koneksi " + nama_lawan + " lewat " + koneksi)
+    elif aksi == "baca_riwayat":
+        baca_riwayat_terpilih()
+    elif aksi == "kembali_chat":
+        layar = "chat"
+        pilih_tombol = 0
+        bicara("Kembali ke chat.")
+    elif aksi == "cek_sinyal":
+        cek_sinyal()
+    elif aksi == "tes_suara":
+        bicara("Tes suara berhasil. Pembaca pesan aktif.")
+    elif aksi == "cari_perangkat":
+        cari_perangkat()
+    elif aksi == "keluar":
+        berjalan = False
+
+
+# Kirim draf lewat fungsi jaringan lalu simpan sebagai pesan keluar.
+def kirim_draf():
+    global draf, layar, pilih_pesan, pilih_tombol
+    berhasil = True
+    if fungsi_kirim:
         try:
-            tty.setraw(fd)
-            ch = sys.stdin.read(1)
-            if ch in ("\r", "\n"):
-                return "enter"
-            if ch == "\x1b":
-                lanjut, _, _ = select.select([sys.stdin], [], [], 0.02)
-                if not lanjut:
-                    return "esc"
-                sekuens = sys.stdin.read(2)
-                if sekuens == "[A":
-                    return "up"
-                if sekuens == "[B":
-                    return "down"
-                return "esc"
-            return ch.lower()
-        finally:
-            termios.tcsetattr(fd, termios.TCSADRAIN, lama)
+            berhasil = fungsi_kirim(draf, "") == True
+        except Exception as err:
+            print("[Kirim]", err)
+            berhasil = False
+    if not berhasil:
+        bicara("Gagal mengirim pesan.")
+        return
+    pesan.append({"pengirim": "Anda", "teks": draf, "waktu": time.strftime("%H:%M"), "keluar": True})
+    pilih_pesan = len(pesan) - 1
+    draf = ""
+    layar = "chat"
+    pilih_tombol = 0
+    bicara("Pesan terkirim.")
 
-    # Simpan pesan masuk lalu bacakan lewat suara.
-    def terima_pesan(self, pengirim, teks, waktu=""):
-        if not waktu:
-            waktu = time.strftime("%H:%M")
-        with self._kunci:
-            self.pesan.append({"pengirim": pengirim, "teks": teks, "waktu": waktu, "keluar": False})
-            self.index_aktif = len(self.pesan) - 1
-            self._pilih_pesan = len(self.pesan) - 1
-        self.tampilkan()
-        self.bicara(f"Pesan baru dari {pengirim}: {teks}")
 
-    # Daftar tombol layar yang sedang aktif.
-    def _menu(self):
-        if self._layar == "konfirmasi":
-            return MENU_KONFIRMASI
-        if self._layar == "riwayat":
-            return MENU_RIWAYAT
-        if self._layar == "status":
-            return MENU_STATUS
-        return MENU_CHAT
+# Bacakan pesan yang sedang dipilih pada layar chat.
+def bacakan_pesan_aktif():
+    if len(pesan) == 0:
+        bicara("Belum ada pesan.")
+        return
+    p = pesan[pilih_pesan]
+    if p["keluar"]:
+        awalan = "Pesan keluar"
+    else:
+        awalan = "Pesan dari " + p["pengirim"]
+    bicara(awalan + ": " + p["teks"])
 
-    # Ganti layar lalu kembalikan pilihan ke urutan pertama.
-    def _set_layar(self, nama):
-        self._layar = nama
-        self._pilih_menu = 0
 
-    # Kartu kepala: nama lawan, status daring, dan jenis koneksi.
-    def _baris_kepala(self):
-        dlm = self.lebar - 2
-        polos = f"  {ikon('pc')} {self.nama_lawan}   {ikon('online')}   {ikon('sinyal')} {self.koneksi}"
-        isi = _potong(polos, dlm) + " " * max(0, dlm - _panjang(_potong(polos, dlm)))
-        isi = isi.replace(ikon("online"), f"{HIJAU}{ikon('online')}{REDUP}", 1)
-        return [
-            f"{REDUP}┌{'─' * dlm}┐{RESET}",
-            f"{REDUP}│{RESET}{isi}{REDUP}│{RESET}",
-            f"{REDUP}└{'─' * dlm}┘{RESET}",
-        ]
+# Urutkan array pesan berdasarkan waktu (bubble sort).
+def urutkan_waktu(array):
+    for i in range(len(array)):
+        for j in range(len(array) - 1 - i):
+            if array[j]["waktu"] > array[j + 1]["waktu"]:
+                array[j], array[j + 1] = array[j + 1], array[j]
+    return array
 
-    # Satu tombol kartu; tombol terpilih memakai latar biru tua seperti desain.
-    def _tombol(self, kunci, label, tanda, utama):
-        dlm = self.lebar - 2
-        kiri = f"  {ikon(kunci)}  {label}"
-        kanan = f"{tanda} "
-        ruang = (dlm - 2) - _panjang(kiri) - _panjang(kanan)
-        isi = _potong(kiri + " " * max(1, ruang) + kanan, dlm - 2)
-        isi += " " * max(0, (dlm - 2) - _panjang(isi))
-        if utama:
-            tepi = NAVY + "\033[38;2;90;140;160m"
-            isi_warna = NAVY + PUTIH + isi + RESET
-        else:
-            tepi = REDUP
-            isi_warna = isi + RESET
-        return [
-            f"{tepi}┌{'─' * dlm}┐{RESET}",
-            f"{tepi}│{RESET}{isi_warna}{tepi}│{RESET}",
-            f"{tepi}└{'─' * dlm}┘{RESET}",
-        ]
 
-    # Tumpukan tombol layar aktif, tombol terpilih di urutan pertama bergaris terang.
-    def _tumpukan_menu(self):
-        baris = []
-        for i, (kunci, label, tanda, _) in enumerate(self._menu()):
-            if i:
-                baris.append("")
-            baris += self._tombol(kunci, label, tanda, utama=(i == self._pilih_menu))
-        return baris
+# Ambil riwayat dari modul lain (atau pakai pesan), urutkan, lalu tampilkan.
+def buka_riwayat():
+    global daftar_riwayat, pilih_riwayat, layar, pilih_tombol
+    data = []
+    if fungsi_riwayat:
+        try:
+            data = fungsi_riwayat(6)
+        except Exception as err:
+            print("[Riwayat]", err)
+    if not isinstance(data, list) or len(data) == 0:
+        data = pesan[-6:]
+    daftar_riwayat = urutkan_waktu(list(data))
+    pilih_riwayat = max(0, len(daftar_riwayat) - 1)
+    layar = "riwayat"
+    pilih_tombol = 0
+    baca_riwayat_terpilih()
 
-    # Gelembung pesan, pesan terbaru paling bawah, penanda pada pesan terakhir.
-    def _baris_pesan(self):
-        if not self.pesan:
-            return ["  (Belum ada pesan)"]
-        ambil = self.pesan[-self._batas:]
-        mulai = len(self.pesan) - len(ambil)
-        baris = []
-        for i, p in enumerate(ambil):
-            asli = mulai + i
-            tanda = ikon("pilih") if asli == self.index_aktif else " "
-            ikon_k = "kirim" if p.get("keluar") else "pesan"
-            waktu = p.get("waktu", "")
-            kiri = f"  {tanda} {ikon(ikon_k)} {p.get('teks', '')}"
-            sisa = self.lebar - _panjang(kiri) - _panjang(waktu)
-            if sisa >= 3:
-                baris.append(kiri + " " * sisa + waktu)
-            else:
-                baris.append(_potong(kiri, max(10, self.lebar - _panjang(waktu) - 2)) + "  " + waktu)
-        return baris
 
-    # Daftar riwayat dengan penanda pada pesan terpilih.
-    def _baris_riwayat(self):
-        if not self._riwayat:
-            return ["  (Riwayat kosong)"]
-        baris = []
-        for i, p in enumerate(self._riwayat):
-            tanda = ikon("pilih") if i == self._pilih_pesan else " "
-            kiri = f"  {tanda} #{i + 1} {p.get('pengirim', '')}: {p.get('teks', '')}"
-            baris.append(_potong(kiri, self.lebar))
-        return baris
+# Bacakan pesan riwayat yang sedang dipilih.
+def baca_riwayat_terpilih():
+    if len(daftar_riwayat) == 0:
+        bicara("Riwayat masih kosong.")
+        return
+    p = daftar_riwayat[pilih_riwayat]
+    bicara(p["pengirim"] + " berkata: " + p["teks"])
 
-    # Status koneksi, suara (TTS), dan mikrofon (STT).
-    def _baris_status(self):
-        tts = "TTS siap" if suara_tts.cek_status() else "TTS tidak tersedia"
-        stt = "STT siap" if suara_stt.cek_status() else "STT tidak tersedia"
-        return [
-            f"  Koneksi : {self._info_sinyal}",
-            f"  Suara     : {tts}",
-            f"  Mikrofon  : {stt}",
-        ]
 
-    # Baris isi layar sesuai mode yang sedang aktif.
-    def _baris_isi(self):
-        if self._layar == "konfirmasi":
-            return [f"  {ikon('pesan')} {self._draf}"]
-        if self._layar == "rekam":
-            return [f"  {ikon('mic')} Merekam... {self._status_rekam} detik lagi. Silakan bicara."]
-        if self._layar == "riwayat":
-            return self._baris_riwayat()
-        if self._layar == "status":
-            return self._baris_status()
-        return self._baris_pesan()
+# Minta fungsi jaringan memeriksa sinyal lalu bacakan hasilnya.
+def cek_sinyal():
+    if fungsi_cek_sinyal:
+        try:
+            hasil = fungsi_cek_sinyal()
+        except Exception as err:
+            hasil = "Gagal cek sinyal: " + str(err)
+    else:
+        hasil = "Terhubung dengan " + nama_lawan + " lewat " + koneksi
+    bicara("Hasil cek sinyal: " + hasil)
 
-    # Bilah progres ucapan; None bila sedang tidak bersuara.
-    def _progres_bicara(self):
-        if not self._bicara_mulai:
-            return None
-        progres = min(1.0, (time.time() - self._bicara_mulai) / self._bicara_durasi)
-        if not self.bersihkan_layar:
-            return 1.0  # mode tanpa layar penuh: bilah dicetak sekali lalu menghilang
-        if progres >= 1.0 and self._bicara_selesai:
-            self._bicara_mulai = 0.0
-            return None
-        return progres
 
-    # Gambar bilah progres suara.
-    def _bilah(self, progres):
-        panjang = min(40, self.lebar - 14)
-        penuh = int(panjang * progres)
-        if BLOK:
-            return "█" * penuh + "░" * (panjang - penuh)
-        return "#" * penuh + "." * (panjang - penuh)
+# Cari perangkat di jaringan lokal lalu umumkan hasilnya.
+def cari_perangkat():
+    bicara("Mencari perangkat di jaringan lokal...")
+    if not fungsi_cari:
+        bicara("Pencarian perangkat dipegang modul jaringan.")
+        return
+    try:
+        daftar = fungsi_cari()
+    except Exception as err:
+        bicara("Gagal mencari perangkat: " + str(err))
+        return
+    if daftar:
+        bicara("Ditemukan: " + ", ".join(str(x) for x in daftar))
+    else:
+        bicara("Tidak ada perangkat ditemukan.")
 
-    # True bila teks ucapan sudah terlihat di layar sehingga tidak perlu diulang.
-    def _sudah_tampil(self, teks):
-        if not teks:
-            return False
-        kandidat = [self._draf]
-        if self.pesan:
-            kandidat.append(self.pesan[-1].get("teks", ""))
-        return any(k and (k in teks or teks in k) for k in kandidat)
 
-    # Baris suara: teks yang dibacakan beserta bilah progresnya.
-    def _baris_suara(self, progres):
-        if progres is None:
-            return []
-        bilah = self._bilah(progres)
-        if self._sudah_tampil(self._bicara_teks):
-            return [f"  {ikon('suara')} {bilah}"]
-        teks = _potong(self._bicara_teks, max(8, self.lebar - _panjang(bilah) - 8))
-        return [f"  {ikon('suara')} {teks} {bilah}"]
+# Simpan pesan masuk lalu bacakan lewat suara (dipanggil main.py).
+def terima_pesan(pengirim, teks, waktu=""):
+    global pilih_pesan
+    if not waktu:
+        waktu = time.strftime("%H:%M")
+    pesan.append({"pengirim": pengirim, "teks": teks, "waktu": waktu, "keluar": False})
+    pilih_pesan = len(pesan) - 1
+    bicara("Pesan baru dari " + pengirim + ": " + teks)
 
-    # Susun seluruh baris layar: kepala, isi, suara, tombol, dan petunjuk.
-    def _susun(self):
-        kepala = self._baris_kepala()
-        menu = self._tumpukan_menu()
-        self._batas = max(1, min(8, self.tinggi - len(menu) - 12))
-        isi = self._baris_isi()
-        suara = self._baris_suara(self._progres_bicara())
-        if self._layar == "riwayat":
-            petunjuk = "panah atas/bawah memilih pesan"
-        else:
-            petunjuk = "panah atas/bawah memilih tombol"
-        baris = kepala + [""] + isi + [""] + suara + [""] + menu
-        baris.append(f"{REDUP}  {ikon('enter')} {petunjuk}{RESET}")
-        return baris
 
-    # Gambar ulang layar; dilewati bila tidak ada perubahan.
-    def tampilkan(self, paksa=False):
-        with self._kunci:
-            gambar = "\n".join(self._susun())
-            if gambar == self._bingkai_selesai and not paksa:
-                return
-            self._bingkai_selesai = gambar
-            if self.bersihkan_layar:
-                awal = "\033[2J\033[H" if self._pertama else "\033[H"
-                sys.stdout.write(awal + gambar + "\n\033[J")
-                sys.stdout.flush()
-                self._pertama = False
-            else:
-                print(gambar)
+# Loop utama: gambar layar, baca tombol, lalu jalankan aksinya.
+def jalankan():
+    global berjalan
+    bicara("Chat siap. Enter bicara, P putar ulang, R riwayat, S status, Esc keluar.")
+    while berjalan:
+        tampilkan()
+        tombol = baca_tombol()
+        if tombol != "":
+            tangani(tombol)
+    print("BRIDGE ditutup.")
+
+
+if __name__ == "__main__":
+    pesan = [
+        {"pengirim": "Laptop Dimas", "teks": "Halo, sudah sampai?", "waktu": "14:05", "keluar": False},
+        {"pengirim": "Anda", "teks": "Sudah, terima kasih.", "waktu": "14:05", "keluar": True},
+        {"pengirim": "Laptop Dimas", "teks": "Oke, saya turun.", "waktu": "14:12", "keluar": False},
+    ]
+    pilih_pesan = len(pesan) - 1
+    jalankan()
