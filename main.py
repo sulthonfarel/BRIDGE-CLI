@@ -1,6 +1,11 @@
 import threading
 import time
-import config, koneksi, riwayat, suara_tts, suara_stt
+
+import config
+import koneksi
+import riwayat
+import suara_stt
+import suara_tts
 
 daftar_pesan = []
 
