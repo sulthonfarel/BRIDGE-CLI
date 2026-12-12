@@ -457,3 +457,221 @@ class AntarmukaSuara:
                 self._pertama = False
             else:
                 print(gambar)
+
+    # Loop utama: gambar layar, baca tombol, lalu jalankan aksinya.
+    def jalankan(self):
+        self.tampilkan(paksa=True)
+        self.bicara("Chat siap. Enter bicara, P putar ulang, R riwayat, S status, Esc keluar.")
+        while self.berjalan:
+            tombol = self.ambil_tombol(timeout=0.15)
+            if tombol:
+                self._tangani(tombol)
+            self.tampilkan()
+        self.bicara("BRIDGE ditutup.", tunggu=True)
+        print("BRIDGE ditutup.")
+
+    # Arahkan tombol yang ditekan ke aksi sesuai layar yang sedang aktif.
+    def _tangani(self, tombol):
+        if self._layar == "rekam":
+            return
+        menu = self._menu()
+        if tombol in ("up", "down"):
+            langkah = -1 if tombol == "up" else 1
+            if self._layar == "riwayat":
+                self._pilih_pesan = max(0, min(len(self._riwayat) - 1, self._pilih_pesan + langkah))
+            else:
+                self._pilih_menu = (self._pilih_menu + langkah) % len(menu)
+            return
+        aksi = self._cari_aksi(menu, tombol)
+        if aksi is None and self._layar == "chat" and tombol in ("b", "m"):
+            aksi = "bicara"  # pintasan lama: B/M untuk bicara
+        if aksi:
+            self._aksi(aksi)
+
+    # Cari aksi dari tombol: Enter memakai pilihan, huruf sesuai pintasan tombol.
+    def _cari_aksi(self, menu, tombol):
+        if tombol == "enter":
+            return menu[self._pilih_menu][3]
+        for _, _, tanda, aksi in menu:
+            if tanda.lower() == tombol.lower():
+                return aksi
+        return None
+
+    # Jalankan satu aksi tombol.
+    def _aksi(self, aksi):
+        if aksi == "bicara":
+            hasil = self._rekam_stt()
+            if hasil:
+                self._draf = hasil
+                self._set_layar("konfirmasi")
+                self.bicara(f"Hasilnya: {hasil}")
+            else:
+                self.bicara("Tidak ada suara terdengar. Coba lagi.")
+        elif aksi == "rekam_ulang":
+            hasil = self._rekam_stt()
+            if hasil:
+                self._draf = hasil
+                self._set_layar("konfirmasi")
+                self.bicara(f"Hasilnya: {hasil}")
+            else:
+                self.bicara("Tidak ada suara terdengar.")
+        elif aksi == "putar_draf":
+            self.bicara(self._draf or "Belum ada hasil.")
+        elif aksi == "kirim_draf":
+            self._kirim_draf()
+        elif aksi == "batal_draf":
+            self._draf = ""
+            self._set_layar("chat")
+            self.bicara("Dibatalkan.")
+        elif aksi == "bacakan_akhir":
+            self.bacakan_pesan_aktif()
+        elif aksi == "buka_riwayat":
+            self.buka_riwayat()
+        elif aksi == "buka_status":
+            self._set_layar("status")
+            self.bicara(self._baris_status()[0].strip())
+        elif aksi == "baca_riwayat":
+            self.baca_riwayat_terpilih()
+        elif aksi == "kembali_chat":
+            self._set_layar("chat")
+            self.bicara("Kembali ke chat.")
+        elif aksi == "cek_sinyal":
+            self.cek_sinyal()
+        elif aksi == "tes_suara":
+            self.bicara("Tes suara berhasil. Pembaca pesan aktif.")
+        elif aksi == "cari_perangkat":
+            self.cari_perangkat()
+        elif aksi == "keluar":
+            self.berjalan = False
+
+    # Rekam beberapa detik lalu ubah suara menjadi teks (STT).
+    def _rekam_stt(self):
+        lama = self._layar
+        self._set_layar("rekam")
+        self._status_rekam = self.durasi_rekam
+        self.tampilkan(paksa=True)
+        selesai = threading.Event()
+
+        def hitung():
+            for sisa in range(self.durasi_rekam, 0, -1):
+                if selesai.is_set():
+                    return
+                self._status_rekam = sisa
+                self.tampilkan()
+                time.sleep(1)
+
+        threading.Thread(target=hitung, daemon=True).start()
+        audio, hasil = None, ""
+        try:
+            if self.fungsi_rekam and self.fungsi_stt:
+                try:
+                    audio = self.fungsi_rekam(self.durasi_rekam)
+                except Exception as err:
+                    print(f"[Info Rekam] {err}")
+                if audio is not None:
+                    try:
+                        hasil = (self.fungsi_stt(audio) or "").strip()
+                    except Exception as err:
+                        print(f"[Info STT] {err}")
+            else:
+                hasil = (suara_stt.dengarkan() or "").strip()
+        finally:
+            selesai.set()
+        self._set_layar(lama)
+        if not hasil:
+            try:
+                hasil = input("Ketik hasil bicara (simulasi): ").strip()
+            except EOFError:
+                hasil = ""
+        return hasil
+
+    # Kirim draf lewat fungsi jaringan lalu catat sebagai pesan keluar.
+    def _kirim_draf(self):
+        teks = self._draf
+        berhasil = True
+        if self.fungsi_kirim:
+            try:
+                berhasil = bool(self.fungsi_kirim(teks, ""))
+            except Exception as err:
+                print(f"[Info Kirim] {err}")
+                berhasil = False
+        if not berhasil:
+            self.bicara("Gagal mengirim pesan.")
+            return
+        with self._kunci:
+            self.pesan.append({"pengirim": "Anda", "teks": teks, "waktu": time.strftime("%H:%M"), "keluar": True})
+            self.index_aktif = len(self.pesan) - 1
+        self._draf = ""
+        self._set_layar("chat")
+        self.bicara("Pesan terkirim.")
+
+    # Bacakan pesan yang sedang dipilih di layar chat.
+    def bacakan_pesan_aktif(self):
+        if not self.pesan:
+            self.bicara("Belum ada pesan.")
+            return
+        p = self.pesan[self.index_aktif]
+        awalan = "Pesan keluar" if p.get("keluar") else f"Pesan dari {p.get('pengirim', self.nama_lawan)}"
+        self.bicara(f"{awalan}: {p.get('teks', '')}")
+
+    # Buka layar riwayat (enam pesan terakhir) lalu bacakan yang terbaru.
+    def buka_riwayat(self):
+        data = []
+        if self.fungsi_riwayat:
+            try:
+                hasil = self.fungsi_riwayat(6)
+                if isinstance(hasil, list):
+                    data = hasil[-6:]
+            except Exception as err:
+                print(f"[Info Riwayat] {err}")
+        if not data:
+            data = self.pesan[-6:]
+        with self._kunci:
+            self._riwayat = data
+            self._pilih_pesan = max(0, len(data) - 1)
+        self._set_layar("riwayat")
+        self.baca_riwayat_terpilih()
+
+    # Bacakan pesan riwayat yang sedang dipilih.
+    def baca_riwayat_terpilih(self):
+        if not self._riwayat:
+            self.bicara("Riwayat masih kosong.")
+            return
+        p = self._riwayat[self._pilih_pesan]
+        self.bicara(f"{p.get('pengirim', 'Pengguna')} berkata: {p.get('teks', '')}")
+
+    # Minta fungsi jaringan memeriksa sinyal lalu bacakan hasilnya.
+    def cek_sinyal(self):
+        if self.fungsi_cek_sinyal:
+            try:
+                self._info_sinyal = self.fungsi_cek_sinyal()
+            except Exception as err:
+                self._info_sinyal = f"Gagal cek sinyal: {err}"
+        self.bicara(f"Hasil cek sinyal: {self._info_sinyal}")
+
+    # Cari ulang perangkat di jaringan lokal lalu umumkan hasilnya lewat suara.
+    def cari_perangkat(self):
+        self.bicara("Mencari perangkat di jaringan lokal...")
+        if not self.fungsi_cari:
+            self.bicara("Pencarian perangkat dipegang modul jaringan.")
+            return []
+        try:
+            hasil = self.fungsi_cari()
+        except Exception as err:
+            self.bicara(f"Gagal mencari perangkat: {err}")
+            return []
+        daftar = hasil if isinstance(hasil, list) else ([hasil] if hasil else [])
+        if daftar:
+            self.bicara("Ditemukan: " + ", ".join(str(x) for x in daftar))
+        else:
+            self.bicara("Tidak ada perangkat ditemukan.")
+        return daftar
+
+
+if __name__ == "__main__":
+    contoh = [
+        {"pengirim": "Laptop Dimas", "teks": "Halo, sudah sampai?", "waktu": "14:05", "keluar": False},
+        {"pengirim": "Anda", "teks": "Sudah, terima kasih.", "waktu": "14:05", "keluar": True},
+        {"pengirim": "Laptop Dimas", "teks": "Oke, saya turun.", "waktu": "14:12", "keluar": False},
+    ]
+    AntarmukaSuara(pesan_awal=contoh).jalankan()
