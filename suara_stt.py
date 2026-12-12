@@ -1,8 +1,12 @@
+# Modul: suara menjadi teks (STT), offline.
+# Techstack: faster-whisper, sounddevice, numpy
+
 SAMPLE_RATE = 16000
 MODEL = "small"
 _model = None
 
 
+# Cek apakah pustaka STT sudah terpasang.
 def cek_status():
     try:
         import faster_whisper
@@ -13,6 +17,7 @@ def cek_status():
         return False
 
 
+# Muat model Whisper sekali saja saat pertama kali dipakai.
 def siapkan():
     global _model
     if _model is None:
@@ -21,6 +26,7 @@ def siapkan():
     return _model
 
 
+# Rekam dari mikrofon sampai hening atau batas maksimum.
 def _rekam(maks_detik=15, hening_detik=1.2, ambang=0.01, tunggu_bicara=5):
     import numpy as np
     import sounddevice as sd
@@ -47,13 +53,19 @@ def _rekam(maks_detik=15, hening_detik=1.2, ambang=0.01, tunggu_bicara=5):
     return np.concatenate(potongan) if bicara else None
 
 
+# Rekam suara pengguna lalu ubah menjadi teks bahasa Indonesia.
 def dengarkan():
     try:
         audio = _rekam()
         if audio is None:
             print("[STT] Tidak ada suara terdengar.")
             return None
-        segmen, _ = siapkan().transcribe(audio, language="id", beam_size=1, vad_filter=True)
+        segmen, _ = siapkan().transcribe(
+            audio,
+            language="id",
+            beam_size=1,
+            vad_filter=True,
+        )
         teks = " ".join(s.text.strip() for s in segmen).strip()
         return teks or None
     except ImportError as e:
