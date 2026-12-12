@@ -1,15 +1,20 @@
 """Balasan teks untuk pengguna tunarungu. Materi: Pertemuan 2-4, 6, 7, 9, 14."""
 import riwayat_pesan as rp
+
 def _isi(item, kunci):
     if type(item) != dict or kunci not in item or item[kunci] is None: return ""
     return rp.rapikan_teks(str(item[kunci]))
+
 def pesan_keluar(item):
     return type(item) == dict and "keluar" in item and item["keluar"] == True
+
 def ambil_teks(item): return _isi(item, "teks")
+
 def sama_salah_satu(teks, daftar_pilihan):
     for pilihan in daftar_pilihan:
         if teks == pilihan: return True
     return False
+
 def format_pesan(item, nomor=None):
     if type(item) != dict: return "Pesan tidak valid."
     teks = ambil_teks(item) or "(kosong)"
@@ -24,10 +29,13 @@ def format_pesan(item, nomor=None):
     if balas != "": hasil = hasil + " (Membalas: " + balas + ")"
     if nomor is not None: hasil = "Pesan " + str(nomor) + ": " + hasil
     return hasil
+
 def tampilkan_pesan_masuk(item, fungsi_cetak=print): fungsi_cetak(format_pesan(item))
+
 def baca_input(prompt, fungsi_input=input):
     if not rp.bisa_dipanggil(fungsi_input): return None
     return fungsi_input(prompt)
+
 def minta_balasan(fungsi_input=input, fungsi_cetak=print):
     while True:
         teks = baca_input("Ketik balasan (B untuk batal): ", fungsi_input)
@@ -38,6 +46,7 @@ def minta_balasan(fungsi_input=input, fungsi_cetak=print):
         if sama_salah_satu(teks, ("b", "B", "batal", "Batal", "BATAL")):
             fungsi_cetak("Balasan dibatalkan."); return None
         return teks
+
 def konfirmasi_balasan(teks, fungsi_input=input, fungsi_cetak=print):
     while True:
         fungsi_cetak('Balasan yang akan dikirim:\n  "' + teks + '"')
@@ -51,10 +60,12 @@ def konfirmasi_balasan(teks, fungsi_input=input, fungsi_cetak=print):
         if sama_salah_satu(pilihan, ("b", "B", "batal", "Batal", "BATAL")): return "batal"
         if pilihan == "": fungsi_cetak("Pilihan tidak boleh kosong. Ketik K, U, atau B.")
         else: fungsi_cetak("Pilihan tidak dikenal. Ketik K, U, atau B.")
+
 def kirim_lewat_callback(fungsi_kirim, teks, balas="", sebutan="Pesan"):
     if not rp.bisa_dipanggil(fungsi_kirim): return False, "Pengiriman belum terhubung. " + sebutan + " tidak dikirim."
     if fungsi_kirim(teks, balas) is not True: return False, "Pengiriman belum terhubung atau gagal dikonfirmasi. " + sebutan + " tidak dikirim."
     return True, ""
+
 def balas_pesan(pesan_masuk, fungsi_kirim=None, daftar_pesan=None, fungsi_input=input, fungsi_cetak=print, waktu=None):
     if type(pesan_masuk) != dict: fungsi_cetak("Pesan masuk tidak valid."); return None
     if ambil_teks(pesan_masuk) == "": fungsi_cetak("Pesan masuk tidak memiliki teks."); return None
@@ -75,6 +86,7 @@ def balas_pesan(pesan_masuk, fungsi_kirim=None, daftar_pesan=None, fungsi_input=
     item = rp.simpan_pesan_keluar(daftar_pesan, teks, waktu=waktu, balas=pengirim)
     if item is None: fungsi_cetak("Balasan terkirim, tetapi gagal dicatat."); return None
     fungsi_cetak("Balasan terkirim."); return item
+
 def balas_pesan_terakhir(daftar_pesan, fungsi_kirim=None, fungsi_input=input, fungsi_cetak=print, waktu=None):
     if type(daftar_pesan) != list or len(daftar_pesan) == 0: fungsi_cetak("Belum ada pesan yang bisa dibalas."); return None
     posisi = len(daftar_pesan) - 1
