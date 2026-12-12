@@ -1,6 +1,0 @@
-# Pustaka pihak ketiga proyek BRIDGE. Inti jaringan hanya memakai Python stdlib.
-# Pustaka baru: tambahkan di sini dan kabari tim.
-pyttsx3
-sounddevice
-numpy
-faster-whisper
