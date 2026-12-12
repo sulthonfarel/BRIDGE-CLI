@@ -62,7 +62,6 @@ IKON = {
 # Array tombol tiap layar: [ikon, label, tombol pintas, nama aksi]
 MENU_CHAT = [
     ["mic", "Bicara", "Enter", "bicara"],
-    ["ulang", "Putar ulang", "P", "bacakan_pesan"],
     ["riwayat", "Riwayat", "R", "buka_riwayat"],
     ["info", "Status", "S", "buka_status"],
     ["batal", "Keluar", "Esc", "keluar"],
@@ -74,7 +73,8 @@ MENU_KONFIRMASI = [
     ["batal", "Batal", "Esc", "batal_draf"],
 ]
 MENU_RIWAYAT = [
-    ["ulang", "Baca pesan", "Enter", "baca_riwayat"],
+    ["mic", "Balas", "Enter", "balas_pesan"],
+    ["ulang", "Baca pesan", "P", "baca_riwayat"],
     ["batal", "Kembali", "Esc", "kembali_chat"],
 ]
 MENU_STATUS = [
@@ -85,15 +85,21 @@ MENU_STATUS = [
 ]
 
 # Pilihan tampilan layar, dari yang paling longgar sampai paling hemat ruang.
-# Isinya (jarak antar kartu, pemisah baris, petunjuk bawah) — dipakai bila
-# terminal terlalu pendek untuk tampilan penuh supaya layar tidak menumpuk.
+# Isinya (jarak antar kartu, pemisah baris, petunjuk bawah, tombol kotak) —
+# dipakai bila terminal terlalu pendek supaya pesan dan baris suara tidak hilang.
 TAMPILAN = [
-    (True, True, True),
-    (True, True, False),
-    (False, True, True),
-    (False, True, False),
-    (False, False, True),
-    (False, False, False),
+    (True, True, True, True),
+    (True, True, False, True),
+    (False, True, True, True),
+    (False, True, False, True),
+    (False, False, True, True),
+    (False, False, False, True),
+    (True, True, True, False),
+    (True, True, False, False),
+    (False, True, True, False),
+    (False, True, False, False),
+    (False, False, True, False),
+    (False, False, False, False),
 ]
 
 
@@ -141,6 +147,7 @@ LEBAR = min(max(44, KOLOM - 1), 76)
 nama_lawan = "Laptop Dimas"
 koneksi = "Wi-Fi"
 durasi_rekam = 5
+BATAS_RIWAYAT = 10    # jumlah pesan riwayat yang dimuat paling banyak
 pesan = []              # array berisi pesan (dictionary)
 daftar_riwayat = []     # array pesan pada layar riwayat
 layar = "chat"          # layar aktif: chat, rekam, konfirmasi, riwayat, status
@@ -148,6 +155,7 @@ draf = ""               # hasil STT yang akan dikirim
 pilih_tombol = 0        # tombol yang sedang dipilih pada layar
 pilih_pesan = 0         # pesan terpilih pada layar chat
 pilih_riwayat = 0       # pesan terpilih pada layar riwayat
+balas_ke = -1           # indeks pesan riwayat yang sedang dibalas (-1 = tidak)
 teks_suara = ""         # teks terakhir yang dibacakan
 berjalan = True
 bingkai_lama = ""       # tampilan terakhir, supaya tidak digambar ulang
@@ -247,24 +255,36 @@ def kartu_tombol(label, tanda, utama):
     ]
 
 
-# Semua kartu tombol layar aktif; jarak antar kartu bisa dimatikan bila terminal sempit.
-def baris_menu(jarak=True):
+# Semua kartu tombol layar aktif; jarak antar kartu bisa dimatikan bila terminal
+# sempit, dan mode ringkas hanya menggambar baris tengah kartu (1 baris/tombol)
+# supaya ruang untuk pesan dan baris suara tidak terpotong.
+def baris_menu(jarak=True, kotak=True):
     baris = []
     menu = menu_sekarang()
     for i in range(len(menu)):
         if jarak and i > 0:
             baris.append("")
-        baris = baris + kartu_tombol(menu[i][1], menu[i][2], i == pilih_tombol)
+        kartu = kartu_tombol(menu[i][1], menu[i][2], i == pilih_tombol)
+        if kotak:
+            baris = baris + kartu
+        else:
+            baris.append(kartu[1])  # ringkas: hanya baris tengahnya
     return baris
 
 
 # Ruang baris yang tersedia untuk isi layar (pesan/riwayat/status).
 def ruang_isi(tampilan, jumlah_menu, jumlah_suara):
-    jarak, pemisah, petunjuk = tampilan
-    if jarak:
-        tinggi_menu = jumlah_menu * 4 - 1  # tiap kartu 3 baris + 1 baris jarak
+    jarak, pemisah, petunjuk, kotak = tampilan
+    if kotak:
+        if jarak:
+            tinggi_menu = jumlah_menu * 4 - 1  # tiap kartu 3 baris + 1 baris jarak
+        else:
+            tinggi_menu = jumlah_menu * 3
     else:
-        tinggi_menu = jumlah_menu * 3
+        if jarak:
+            tinggi_menu = jumlah_menu * 2 - 1  # ringkas: 1 baris + jarak
+        else:
+            tinggi_menu = jumlah_menu
     tetap = 3 + (3 if pemisah else 0) + jumlah_suara + (1 if petunjuk else 0)
     return JUMLAH_BARIS - tetap - tinggi_menu
 
@@ -274,7 +294,11 @@ def baris_isi(ruang):
     if ruang <= 0:
         return []
     if layar == "konfirmasi":
-        isi = ["  " + ikon("pesan") + " " + draf]
+        isi = []
+        if balas_ke >= 0 and balas_ke < len(daftar_riwayat):
+            p = daftar_riwayat[balas_ke]
+            isi.append(potong("  " + ikon("pilih") + " Balas ke " + p["pengirim"] + ": " + p["teks"], LEBAR))
+        isi.append("  " + ikon("pesan") + " " + draf)
     elif layar == "rekam":
         isi = ["  " + ikon("mic") + " Merekam... " + str(durasi_rekam) + " detik. Silakan bicara."]
     elif layar == "riwayat":
@@ -357,13 +381,24 @@ def baris_suara():
     return ["  " + ikon("suara") + " " + teks + " " + bilah]
 
 
-# Pilih tampilan paling longgar yang masih muat di tinggi terminal.
+# Pilih tampilan yang masih muat di tinggi terminal.
+# Urutan prioritas: tombol kotak (sesuai Figma) asal isi layar terbaca,
+# lalu tombol ringkas supaya pesan dan baris suara tidak hilang sama sekali.
 def pilih_tampilan(menu, suara):
+    muat = []  # semua tampilan yang masih muat, dari yang paling longgar
     for coba in TAMPILAN:
         ruang = ruang_isi(coba, len(menu), len(suara))
         if ruang >= 1:
+            muat.append((coba, ruang))
+    for coba, ruang in muat:  # 1) kotak penuh, isi minimal 2 baris
+        if coba[3] and ruang >= 2:
             return coba, suara, ruang
-    if suara:  # terminal sangat pendek: baris suara dikorbankan dulu
+    for coba, ruang in muat:  # 2) ringkas, isi minimal 3 baris
+        if not coba[3] and ruang >= 3:
+            return coba, suara, ruang
+    if muat:  # 3) sisa ruang sangat sedikit: pakai yang paling longgar
+        return muat[0][0], suara, muat[0][1]
+    if suara:  # 4) terminal sangat pendek: baris suara dikorbankan dulu
         return pilih_tampilan(menu, [])
     return TAMPILAN[-1], [], ruang_isi(TAMPILAN[-1], len(menu), 0)
 
@@ -372,7 +407,7 @@ def pilih_tampilan(menu, suara):
 def susun_layar():
     menu = menu_sekarang()
     tampilan, suara, ruang = pilih_tampilan(menu, baris_suara())
-    jarak, pemisah, petunjuk = tampilan
+    jarak, pemisah, petunjuk, kotak = tampilan
     baris = baris_kepala()
     if pemisah:
         baris.append("")
@@ -382,7 +417,7 @@ def susun_layar():
     baris = baris + suara
     if pemisah:
         baris.append("")
-    baris = baris + baris_menu(jarak)
+    baris = baris + baris_menu(jarak, kotak)
     if petunjuk:
         baris.append("  " + ikon("enter") + " panah atas/bawah memilih tombol")
     return "\n".join(baris)
@@ -489,8 +524,9 @@ def tangani(tombol):
 
 # Jalankan satu aksi (kondisional pada nama aksinya).
 def jalankan_aksi(aksi):
-    global layar, draf, berjalan, daftar_riwayat, pilih_riwayat, pilih_tombol
+    global layar, draf, berjalan, daftar_riwayat, pilih_riwayat, pilih_tombol, balas_ke
     if aksi == "bicara":
+        balas_ke = -1  # pesan biasa, bukan balasan
         hasil = dengar()
         if hasil:
             draf = hasil
@@ -511,9 +547,12 @@ def jalankan_aksi(aksi):
         kirim_draf()
     elif aksi == "batal_draf":
         draf = ""
+        balas_ke = -1
         layar = "chat"
         pilih_tombol = 0
         bicara("Dibatalkan.")
+    elif aksi == "balas_pesan":
+        balas_pesan()
     elif aksi == "buka_riwayat":
         buka_riwayat()
     elif aksi == "buka_status":
@@ -523,6 +562,7 @@ def jalankan_aksi(aksi):
     elif aksi == "baca_riwayat":
         baca_riwayat_terpilih()
     elif aksi == "kembali_chat":
+        balas_ke = -1
         layar = "chat"
         pilih_tombol = 0
         bicara("Kembali ke chat.")
@@ -538,7 +578,7 @@ def jalankan_aksi(aksi):
 
 # Kirim draf lewat fungsi jaringan lalu simpan sebagai pesan keluar.
 def kirim_draf():
-    global draf, layar, pilih_pesan, pilih_tombol
+    global draf, layar, pilih_pesan, pilih_tombol, balas_ke
     berhasil = True
     if fungsi_kirim:
         try:
@@ -549,12 +589,20 @@ def kirim_draf():
     if not berhasil:
         bicara("Gagal mengirim pesan.")
         return
-    pesan.append({"pengirim": "Anda", "teks": draf, "waktu": time.strftime("%H:%M"), "keluar": True})
+    baru = {"pengirim": "Anda", "teks": draf, "waktu": time.strftime("%H:%M"), "keluar": True}
+    membalas = balas_ke >= 0 and balas_ke < len(daftar_riwayat)
+    if membalas:
+        baru["balas"] = daftar_riwayat[balas_ke]["pengirim"]  # catat pesan yang dibalas
+    pesan.append(baru)
     pilih_pesan = len(pesan) - 1
     draf = ""
+    balas_ke = -1
     layar = "chat"
     pilih_tombol = 0
-    bicara("Pesan terkirim.")
+    if membalas:
+        bicara("Balasan terkirim.")
+    else:
+        bicara("Pesan terkirim.")
 
 
 # Bacakan pesan yang sedang dipilih pada layar chat.
@@ -580,17 +628,21 @@ def urutkan_waktu(array):
 
 
 # Ambil riwayat dari modul lain (atau pakai pesan), urutkan, lalu tampilkan.
+# Riwayat dibatasi BATAS_RIWAYAT (10) pesan terakhir supaya tidak menumpuk.
 def buka_riwayat():
-    global daftar_riwayat, pilih_riwayat, layar, pilih_tombol
+    global daftar_riwayat, pilih_riwayat, layar, pilih_tombol, balas_ke
     data = []
     if fungsi_riwayat:
         try:
-            data = fungsi_riwayat(6)
+            data = fungsi_riwayat(BATAS_RIWAYAT)
         except Exception as err:
             print("[Riwayat]", err)
     if not isinstance(data, list) or len(data) == 0:
-        data = pesan[-6:]
+        data = pesan[-BATAS_RIWAYAT:]
     daftar_riwayat = urutkan_waktu(list(data))
+    if len(daftar_riwayat) > BATAS_RIWAYAT:  # saring: hanya 10 pesan terakhir
+        daftar_riwayat = daftar_riwayat[-BATAS_RIWAYAT:]
+    balas_ke = -1
     pilih_riwayat = max(0, len(daftar_riwayat) - 1)
     layar = "riwayat"
     pilih_tombol = 0
@@ -604,6 +656,25 @@ def baca_riwayat_terpilih():
         return
     p = daftar_riwayat[pilih_riwayat]
     bicara(p["pengirim"] + " berkata: " + p["teks"])
+
+
+# Rekam balasan untuk pesan terpilih pada layar riwayat.
+def balas_pesan():
+    global balas_ke, layar, draf, pilih_tombol
+    if len(daftar_riwayat) == 0:
+        bicara("Riwayat masih kosong.")
+        return
+    balas_ke = pilih_riwayat
+    hasil = dengar()
+    if hasil:
+        draf = hasil
+        layar = "konfirmasi"
+        pilih_tombol = 0
+        bicara("Membalas " + daftar_riwayat[balas_ke]["pengirim"] + ": " + hasil)
+    else:
+        layar = "riwayat"
+        pilih_tombol = 0
+        bicara("Tidak ada suara terdengar. Coba lagi.")
 
 
 # Minta fungsi jaringan memeriksa sinyal lalu bacakan hasilnya.
@@ -648,7 +719,7 @@ def terima_pesan(pengirim, teks, waktu=""):
 # Loop utama: gambar layar, baca tombol, lalu jalankan aksinya.
 def jalankan():
     global berjalan
-    bicara("Chat siap. Enter bicara, P putar ulang, R riwayat, S status, Esc keluar.")
+    bicara("Chat siap. Enter bicara, R riwayat, S status, Esc keluar.")
     while berjalan:
         tampilkan()
         tombol = baca_tombol()
