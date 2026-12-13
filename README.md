@@ -113,6 +113,8 @@ Sudah dipakai oleh antarmuka tunanetra. Tes cepat:
 2. Komputer ber-ID acak lebih kecil membuka koneksi TCP (port 5050), agar tidak terjadi dua koneksi sekaligus.
 3. Setelah tersambung, chat dimulai; tiap pesan dikirim sebagai satu baris JSON (`isi`, `waktu`, `balas`).
 
+Pencarian perangkat dibatasi 30 detik (`BATAS_WAKTU` di `koneksi.py`). Bila tidak ada perangkat ditemukan, program menampilkan pesan dan menunggu Enter untuk scan ulang. Socket chat dikembalikan ke mode blocking setelah tersambung, supaya percakapan tidak terputus saat lawan diam.
+
 ## Kalau tidak saling menemukan
 
 - Windows Firewall: izinkan Python di jaringan privat (UDP 5051 dan TCP 5050).

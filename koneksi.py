@@ -7,13 +7,17 @@ import config
 import alamat_ip
 import suara_tts
 
+BATAS_WAKTU = 30  # detik maksimal untuk mencari perangkat dan menunggu tombol L
+
 
 # Mencoba menyambung ke IP lawan (diulang sampai 30 detik jika lawan belum menekan L).
 def sambung_ke(ip_lawan):
-    batas_waktu = time.time() + 30
-    while time.time() < batas_waktu:
+    batas = time.time() + BATAS_WAKTU
+    while time.time() < batas:
         try:
-            return socket.create_connection((ip_lawan, config.PORT_TCP), timeout=3)
+            sock = socket.create_connection((ip_lawan, config.PORT_TCP), timeout=3)
+            sock.settimeout(None)  # kembalikan ke mode normal agar chat tidak putus saat diam
+            return sock
         except OSError:
             time.sleep(0.5)
     return None
@@ -21,9 +25,10 @@ def sambung_ke(ip_lawan):
 
 # Membuka server dan menunggu lawan menyambung (maksimal 30 detik).
 def tunggu_dari(srv):
-    srv.settimeout(30)
+    srv.settimeout(BATAS_WAKTU)
     try:
         sock, _ = srv.accept()
+        sock.settimeout(None)
         return sock
     except socket.timeout:
         return None
@@ -57,20 +62,38 @@ def cari_dan_sambung(nama_saya, peran):
     penerima = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     penerima.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     penerima.bind(("0.0.0.0", config.PORT_UDP))
+    penerima.settimeout(1.0)  # cek setiap 1 detik agar bisa menghitung batas 30 detik
 
     threading.Thread(target=siarkan, daemon=True).start()
 
     while True:
-        print(f"\nMemindai perangkat BRIDGE di Wi-Fi (IP Anda: {alamat_ip.ip_lokal()})...")
+        print(f"\nMemindai perangkat BRIDGE selama {BATAS_WAKTU} detik (IP Anda: {alamat_ip.ip_lokal()})...")
 
-        # Dengarkan port 5051 sampai menangkap sinyal dari ID yang berbeda
-        while True:
-            data, (ip_lawan, _) = penerima.recvfrom(1024)
+        batas_scan = time.time() + BATAS_WAKTU
+        ketemu = False
+
+        # Dengarkan port 5051 sampai ketemu lawan ATAU waktu 30 detik habis
+        while time.time() < batas_scan:
+            try:
+                data, (ip_lawan, _) = penerima.recvfrom(1024)
+            except socket.timeout:
+                continue  # belum ada sinyal masuk, cek lagi apakah waktu 30 detik sudah habis
+
             teks = data.decode(config.ENC, errors="ignore")
             bagian = teks.split("|")
             if len(bagian) == 3 and bagian[0] == "BRIDGE" and bagian[1] != id_saya:
                 id_lawan, nama_lawan = bagian[1], bagian[2]
+                ketemu = True
                 break
+
+        # Jika 30 detik lewat dan tidak ada perangkat ditemukan
+        if not ketemu:
+            pesan_gagal = "Perangkat tidak ditemukan. Tekan Enter untuk scan ulang."
+            print(f"[!] {pesan_gagal}")
+            if peran == "tunanetra":
+                suara_tts.ucapkan(pesan_gagal)
+            input()
+            continue
 
         if peran == "tunanetra":
             suara_tts.ucapkan(f"Perangkat {nama_lawan} ditemukan. Tekan L untuk hubungkan.")
