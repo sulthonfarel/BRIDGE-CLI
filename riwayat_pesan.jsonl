@@ -1,0 +1,7 @@
+{"id": 1797096420765, "teks": "Halo, namah, putih mas Ya, beri komentar lagi", "waktu": "00:27:00", "arah": "keluar", "nama": "Dimas", "jenis_pesan": "biasa"}
+{"id": 1797096510815, "teks": "Bagaimana sekarang sama aku, Adil?", "waktu": "00:28:30", "id_balasan": 1797096420765, "balas_ke": "Dimas", "teks_balasan": "Halo, namah, putih mas Ya, beri komentar lagi", "arah": "keluar", "nama": "Dimas", "jenis_pesan": "balasan"}
+{"id": 1797097076414, "teks": "Udah, lo test test", "waktu": "00:37:56", "arah": "keluar", "nama": "Dimas", "jenis_pesan": "biasa"}
+{"id": 1797097102102, "teks": "Sorry", "waktu": "00:38:22", "id_balasan": 1797097076414, "balas_ke": "Dimas", "teks_balasan": "Udah, lo test test", "arah": "keluar", "nama": "Dimas", "jenis_pesan": "balasan"}
+{"id": 1797098227470, "teks": "Hmm...", "waktu": "00:57:07", "id_balasan": 1797097076414, "balas_ke": "Dimas", "teks_balasan": "Udah, lo test test", "arah": "keluar", "nama": "Dimas", "jenis_pesan": "balasan"}
+{"id": 1797098423954, "teks": "Aluh Akbar, yuk yuk yuk", "waktu": "01:00:23", "arah": "keluar", "nama": "Dimas", "jenis_pesan": "biasa"}
+{"id": 1797128447713, "teks": "Teruskan di atas. Teruskan di atas. Teruskan di atas.", "waktu": "09:20:47", "jenis_pesan": "balasan", "id_balasan": 1797096420765, "balas_ke": "Dimas", "teks_balasan": "Halo, namah, putih mas Ya, beri komentar lagi", "arah": "keluar", "nama": "Dimas"}
