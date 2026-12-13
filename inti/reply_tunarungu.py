@@ -1,4 +1,4 @@
-"""Balasan teks untuk pengguna tunarungu. Materi: Pertemuan 2-4, 6, 7, 9, 14."""
+"""Balasan teks untuk pengguna tunarungu"""
 from inti import riwayat_pesan as rp
 
 def _isi(item, kunci):
