@@ -1,4 +1,4 @@
-"""Riwayat pesan di memori dan penyimpanan JSON Lines. Materi: Pertemuan 2-4, 6, 7, 9, 14."""
+"""Riwayat pesan di memori dan penyimpanan JSON Lines"""
 import json
 import time
 from threading import Lock
