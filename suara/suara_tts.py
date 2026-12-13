@@ -44,6 +44,13 @@ def _bicara_latar(teks):
         print(f"[Gagal membacakan suara]: {e}")
 
 
+# Bacakan teks sampai selesai sebelum mikrofon merekam.
+def ucapkan_tunggu(teks):
+    if not teks:
+        return
+    _bicara_latar(teks)
+
+
 # Bacakan teks di latar belakang agar aplikasi tetap bisa dipakai.
 def ucapkan(teks):
     if not teks:

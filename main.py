@@ -44,6 +44,32 @@ def pilih_peran():
             suara_tts.ucapkan("Pilihan tidak tersedia.")
 
 
+# Konfirmasi nama hasil rekaman dan beri kesempatan merekam ulang.
+def konfirmasi_nama(nama):
+    while True:
+        print("Nama Anda:", nama)
+        suara_tts.ucapkan("Nama Anda " + nama + ". Ketik 1 jika benar, 2 untuk rekam ulang.")
+        pilihan = input("[1] Benar  [2] Rekam ulang : ").strip()
+
+        if pilihan == "1":
+            return nama
+
+        elif pilihan == "2":
+            suara_tts.ucapkan_tunggu("Silakan sebutkan nama Anda.")
+            hasil = suara_stt.dengarkan()
+
+            if hasil:
+                nama = hasil.strip()
+
+            else:
+                print("Nama tidak berhasil dikenali.")
+                suara_tts.ucapkan("Nama tidak berhasil dikenali. Silakan rekam ulang.")
+
+        else:
+            print("Pilihan tidak tersedia.")
+            suara_tts.ucapkan("Pilihan tidak tersedia.")
+
+
 # Tanyakan nama; tunanetra boleh menjawab dengan suara.
 def tanya_nama():
 
@@ -67,13 +93,12 @@ def tanya_nama():
             print("Nama tidak boleh kosong.")
 
         elif pilihan == "2":
-            suara_tts.ucapkan("Silakan sebutkan nama Anda.")
+            suara_tts.ucapkan_tunggu("Silakan sebutkan nama Anda.")
 
             nama = suara_stt.dengarkan()
 
             if nama:
-                print("Nama Anda:", nama)
-                return nama.strip()
+                return konfirmasi_nama(nama.strip())
 
             print("Nama tidak berhasil dikenali.")
             suara_tts.ucapkan("Nama tidak berhasil dikenali.")
