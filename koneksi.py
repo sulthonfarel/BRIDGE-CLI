@@ -118,3 +118,17 @@ def baca_paket(file_koneksi):
         return json.loads(baris)
     except (OSError, ValueError):
         return None
+    
+
+# Mengecek apakah koneksi dengan perangkat lain masih aktif
+def cek_koneksi(koneksi):
+    try:
+        koneksi.sendall(b"PING\n")
+
+        koneksi.settimeout(3)
+        balasan = koneksi.recv(1024)
+
+        return balasan.strip() == b"PONG"
+
+    except (OSError, socket.timeout):
+        return False
