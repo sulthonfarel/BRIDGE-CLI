@@ -2,7 +2,7 @@
 # Techstack: faster-whisper, sounddevice, numpy
 
 SAMPLE_RATE = 16000
-MODEL = "small"
+MODEL = "medium"
 _model = None
 
 

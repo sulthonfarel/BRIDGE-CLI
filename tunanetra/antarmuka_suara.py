@@ -1,18 +1,12 @@
 # Modul: antarmuka chat suara tunanetra - bicara, STT, konfirmasi, riwayat, balasan.
 # Materi acuan: Pertemuan 2-4 (tipe data), 6 (kondisional), 7 (pengulangan),
 #               9 (fungsi/prosedur), 10 (array/list), dan 14 (module).
-# Techstack: Python stdlib (os, sys, msvcrt); memakai suara_stt.py dan suara_tts.py.
+# Techstack: Python stdlib (os, sys, time, msvcrt); memakai suara_stt.py dan suara_tts.py.
 import os
 import sys
+import time
 
-# Tambahkan folder proyek supaya suara_stt.py dan suara_tts.py bisa diimpor.
-FOLDER = os.path.dirname(os.path.abspath(__file__))
-INDUK = os.path.dirname(FOLDER)
-if INDUK not in sys.path:
-    sys.path.append(INDUK)
-
-import suara_stt
-import suara_tts
+from suara import suara_stt, suara_tts
 
 # msvcrt hanya ada di Windows; di sistem lain panah dibaca lewat input().
 if os.name == "nt":
@@ -37,6 +31,15 @@ draf = ""
 balas_ke = -1
 berjalan = True
 fungsi_kirim = None
+
+
+# Atur data koneksi dari main.py sebelum chat dimulai.
+def atur_koneksi(nama_baru, lawan_baru, info_koneksi, daftar):
+    global nama_saya, nama_lawan, koneksi, daftar_pesan
+    nama_saya = nama_baru
+    nama_lawan = lawan_baru
+    koneksi = info_koneksi
+    daftar_pesan = daftar
 
 
 # Teks rata tengah tanpa method center.
@@ -97,38 +100,41 @@ def bicara_tunggu(teks):
         return
     if not LAYAR_TTY:
         print("[Suara] " + teks)
-    # _bicara_latar adalah pembaca suara sinkron di suara_tts.py.
-    suara_tts._bicara_latar(teks)
+    suara_tts.ucapkan_tunggu(teks)
 
 
-# Baca satu tombol: panah, Enter, Esc, angka, atau huruf.
-def baca_tombol():
+# Baca satu tombol; kembalikan "baru" bila jumlah pesan berubah.
+def baca_tombol(jumlah_awal=-1):
     if msvcrt != None and sys.stdin.isatty():
         while True:
-            huruf = msvcrt.getwch()
-            if huruf == "\x00" or huruf == "\xe0":
-                kode = msvcrt.getwch()
-                if kode == "H":
-                    return "atas"
-                if kode == "P":
-                    return "bawah"
-            elif huruf == "\r":
-                return "enter"
-            elif huruf == "\x1b" or huruf == "\x03":
-                return "esc"
-            elif huruf != "":
-                return huruf
+            if jumlah_awal >= 0 and len(daftar_pesan) != jumlah_awal:
+                return "baru"
+            if msvcrt.kbhit():
+                huruf = msvcrt.getwch()
+                if huruf == "\x00" or huruf == "\xe0":
+                    kode = msvcrt.getwch()
+                    if kode == "H":
+                        return "atas"
+                    if kode == "P":
+                        return "bawah"
+                elif huruf == "\r":
+                    return "enter"
+                elif huruf == "\x1b" or huruf == "\x03":
+                    return "esc"
+                elif huruf != "":
+                    return huruf
+            time.sleep(0.1)
     jawab = input().strip().lower()
     if jawab == "":
         return "enter"
     return jawab
 
 
-# Rekam suara lalu ubah menjadi teks. Bila STT gagal, minta diketik.
+# Rekam suara lalu ubah menjadi teks. Hasil kosong berarti STT gagal.
 def rekam():
     hasil = suara_stt.dengarkan()
     if not hasil:
-        hasil = input("Tidak ada suara. Ketik hasil bicara (simulasi), Enter untuk batal: ")
+        return ""
     return hasil.strip()
 
 
@@ -158,8 +164,12 @@ def teks_balasan(p):
 
 
 # Terima pesan dari modul jaringan lalu bacakan.
-def terima_pesan(pengirim, teks, balas="", balas_no=0):
-    tambah_pesan(pengirim, teks, False, balas, balas_no)
+def terima_pesan(pengirim, teks, balas="", balas_no=0, simpan=True):
+    global pilih_pesan
+    if simpan:
+        tambah_pesan(pengirim, teks, False, balas, balas_no)
+    else:
+        pilih_pesan = len(daftar_pesan) - 1
     info = "Pesan baru dari " + pengirim + ": " + teks
     if balas != "":
         info = "Pesan baru dari " + pengirim + ", membalas"
@@ -176,9 +186,13 @@ def kirim_pesan(teks, indeks_balas=-1):
     if 0 <= indeks_balas < len(daftar_pesan):
         balas = daftar_pesan[indeks_balas]["teks"]
         balas_no = indeks_balas + 1
+    berhasil = True
     if fungsi_kirim != None:
-        fungsi_kirim(teks, balas)
+        berhasil = fungsi_kirim(teks, balas) is True
+    if not berhasil:
+        return False
     tambah_pesan(nama_saya, teks, True, balas, balas_no)
+    return True
 
 
 # Geser pilihan pesan dengan panah lalu bacakan pesan yang dipilih.
@@ -301,7 +315,7 @@ def tampilkan_konfirmasi():
     tampilkan_target_balasan()
     print("Pesan    : " + potong(draf, LEBAR - 11))
     print("")
-    print("1. Kirim")
+    print("1. Kirim (Enter)")
     print("2. Putar ulang")
     print("3. Rekam ulang")
     print("4. Batal kirim dan kembali ke ruang chat")
@@ -340,11 +354,30 @@ def mulai_bicara(indeks_balas=-1):
         bicara_tunggu("Silakan bicara.")
     hasil = rekam()
     if hasil == "":
+        bicara("Tidak ada suara terdengar. Silakan rekam ulang.")
+        hasil = rekam_sampai_berhasil()
+    if hasil == "":
         balas_ke = -1
-        bicara("Tidak ada suara terdengar. Kembali ke ruang chat.")
+        bicara("Perekaman dibatalkan. Kembali ke ruang chat.")
         return
     draf = hasil
     konfirmasi()
+
+
+# Rekam ulang sampai ada hasil atau pengguna memilih kembali ke chat.
+def rekam_sampai_berhasil():
+    while True:
+        tampilkan_rekam()
+        bicara_tunggu("Silakan bicara lagi.")
+        hasil = rekam()
+        if hasil != "":
+            return hasil
+        bicara("Tidak ada suara terdengar. Ketik 1 untuk rekam ulang, 2 untuk kembali ke ruang chat.")
+        pilih = input("Pilih: ").strip()
+        if pilih == "2" or pilih == "":
+            return ""
+        elif pilih != "1":
+            bicara("Ketik 1 untuk rekam ulang, atau 2 untuk kembali ke ruang chat.")
 
 
 # Rekam ulang tanpa meninggalkan layar konfirmasi.
@@ -353,32 +386,36 @@ def rekam_ulang():
     tampilkan_rekam()
     bicara_tunggu("Silakan bicara lagi.")
     hasil = rekam()
-    if hasil != "":
-        draf = hasil
-    else:
-        bicara("Tidak ada suara terdengar. Draf lama tetap dipakai.")
+    if hasil == "":
+        bicara("Tidak ada suara terdengar. Silakan rekam ulang.")
+        hasil = rekam_sampai_berhasil()
+    if hasil == "":
+        bicara("Draf lama tetap dipakai.")
+        return
+    draf = hasil
 
 
 # Tampilkan hasil STT, bacakan, lalu minta konfirmasi.
 def konfirmasi():
     global draf, balas_ke
-    putar_ulang = False
+    bacakan = True
     while True:
         tampilkan_konfirmasi()
-        if putar_ulang:
-            info = "Pesan: " + draf
-        else:
+        if bacakan:
             info = "Hasilnya: " + draf
             if 0 <= balas_ke < len(daftar_pesan):
                 p = daftar_pesan[balas_ke]
                 info = info + ". Anda membalas pesan " + str(balas_ke + 1) + " dari " + p["pengirim"] + ": " + p["teks"]
-        bicara(info + ". Ketik 1 untuk kirim, 2 untuk putar ulang, 3 untuk rekam ulang, "
-               "4 untuk batal kirim dan kembali ke ruang chat.")
-        putar_ulang = False
+            bicara(info + ". Ketik 1 atau Enter untuk kirim, 2 untuk putar ulang, 3 untuk rekam ulang, "
+                   "4 untuk batal kirim dan kembali ke ruang chat.")
+            bacakan = False
         pilih = input("Pilih: ").strip()
-        if pilih == "1":
+        if pilih == "1" or pilih == "":
             membalas = 0 <= balas_ke < len(daftar_pesan)
-            kirim_pesan(draf, balas_ke)
+            terkirim = kirim_pesan(draf, balas_ke)
+            if not terkirim:
+                bicara("Pesan gagal dikirim. Ketik 1 untuk coba lagi, atau 4 untuk batal.")
+                continue
             if membalas:
                 bicara("Balasan terkirim.")
             else:
@@ -387,16 +424,18 @@ def konfirmasi():
             balas_ke = -1
             return
         elif pilih == "2":
-            putar_ulang = True
+            bacakan = True
         elif pilih == "3":
             rekam_ulang()
+            bacakan = True
         elif pilih == "4":
             draf = ""
             balas_ke = -1
             bicara("Dibatalkan.")
             return
         else:
-            bicara("Ketik 1 untuk kirim, 2 untuk putar ulang, 3 untuk rekam ulang, 4 untuk batal.")
+            bicara("Pilihan tidak tersedia. Ketik 1 atau Enter untuk kirim, 2 untuk putar ulang, "
+                   "3 untuk rekam ulang, 4 untuk batal.")
 
 
 # ---- Riwayat ----
@@ -498,10 +537,13 @@ def jalankan():
                "Ketik 1 untuk bicara, 2 riwayat, 3 status, 4 keluar."
                % (len(daftar_pesan), pilih_pesan + 1, p["pengirim"], p["teks"]))
     while berjalan:
+        jumlah_awal = len(daftar_pesan)
         tampilkan_chat()
         print("Pilih: ", end="", flush=True)
-        tombol = baca_tombol()
-        if tombol == "atas":
+        tombol = baca_tombol(jumlah_awal)
+        if tombol == "baru":
+            continue
+        elif tombol == "atas":
             geser_pilihan(-1)
         elif tombol == "bawah":
             geser_pilihan(1)
@@ -523,7 +565,7 @@ def jalankan():
     print("BRIDGE ditutup.")
 
 
-# Contoh pemakaian langsung: python fitur_tunanetra/antarmuka_suara.py
+# Contoh pemakaian langsung dari root: python -m tunanetra.antarmuka_suara
 if __name__ == "__main__":
     tambah_pesan("Dimas", "Halo, sudah sampai?", False)
     tambah_pesan("Anda", "Sudah, terima kasih.", True)

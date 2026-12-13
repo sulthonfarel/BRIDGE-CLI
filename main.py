@@ -1,96 +1,161 @@
-import threading
-import time
+"""BRIDGE - program utama. Materi: Pertemuan 2-4, 6, 7, 9, dan 14."""
 
+import threading
+
+from inti import alur_percakapan
+from tunarungu import antarmuka_teks
 import config
 import koneksi
-import riwayat
-import suara_stt
-import suara_tts
+from suara import suara_stt, suara_tts
+from tunanetra import antarmuka_suara
 
 daftar_pesan = []
 
 
-def bilang(peran, teks):
-    print(teks)
+# Tampilkan pesan masuk sesuai antarmuka pengguna.
+def tampilkan_pesan_masuk(peran, item, nomor):
     if peran == "tunanetra":
-        suara_tts.ucapkan(teks)
+        antarmuka_suara.terima_pesan(item["pengirim"], item["teks"],
+                                     item.get("balas", ""), 0, False)
+    else:
+        antarmuka_teks.tampilkan_pesan(item, nomor)
 
 
-def terima_pesan(file_koneksi, peran, nama_lawan):
+# Tanyakan peran pengguna.
+def pilih_peran():
+
+    suara_tts.ucapkan(
+        "Ketik 1 untuk tunanetra, 2 untuk tunarungu."
+    )
+
     while True:
-        paket = koneksi.baca_paket(file_koneksi)
-        if not paket:
-            bilang(peran, "\n[!] Lawan bicara keluar.")
-            break
+        pilihan = input(
+            "[1] Tunanetra  [2] Tunarungu : "
+        ).strip()
 
-        no = len(daftar_pesan) + 1
-        isi, waktu, balas = paket["isi"], paket["waktu"], paket.get("balas", "")
-        daftar_pesan.append(isi)
-        riwayat.simpan(waktu, nama_lawan, isi, balas)
+        if pilihan == "1":
+            return "tunanetra"
 
-        info_balas = f" (Balas: '{balas}')" if balas else ""
-        print(f"\n#{no} [{waktu}] {nama_lawan}{info_balas}: {isi}")
-        if peran == "tunanetra":
-            suara_tts.ucapkan(f"Pesan nomor {no} dari {nama_lawan}: {isi}")
+        elif pilihan == "2":
+            return "tunarungu"
 
-
-def kirim_pesan(sambungan, peran, nama_saya, isi, balas=""):
-    no = len(daftar_pesan) + 1
-    waktu = time.strftime("%H:%M")
-    daftar_pesan.append(isi)
-    riwayat.simpan(waktu, nama_saya, isi, balas)
-
-    koneksi.kirim_paket(sambungan, {"isi": isi, "waktu": waktu, "balas": balas})
-    print(f"#{no} [{waktu}] Anda: {isi}")
-    if peran == "tunanetra":
-        suara_tts.ucapkan("Terkirim.")
+        else:
+            print("Pilihan tidak tersedia.")
+            suara_tts.ucapkan("Pilihan tidak tersedia.")
 
 
+# Konfirmasi nama hasil rekaman dan beri kesempatan merekam ulang.
+def konfirmasi_nama(nama):
+    while True:
+        print("Nama Anda:", nama)
+        suara_tts.ucapkan("Nama Anda " + nama + ". Ketik 1 jika benar, 2 untuk rekam ulang.")
+        pilihan = input("[1] Benar  [2] Rekam ulang : ").strip()
+
+        if pilihan == "1":
+            return nama
+
+        elif pilihan == "2":
+            suara_tts.ucapkan_tunggu("Silakan sebutkan nama Anda.")
+            hasil = suara_stt.dengarkan()
+
+            if hasil:
+                nama = hasil.strip()
+
+            else:
+                print("Nama tidak berhasil dikenali.")
+                suara_tts.ucapkan("Nama tidak berhasil dikenali. Silakan rekam ulang.")
+
+        else:
+            print("Pilihan tidak tersedia.")
+            suara_tts.ucapkan("Pilihan tidak tersedia.")
+
+
+# Tanyakan nama; tunanetra boleh menjawab dengan suara.
+def tanya_nama():
+
+    print("=== Pilih Cara Memasukan Nama ===")
+
+    suara_tts.ucapkan(
+        "Pilih cara memasukkan nama. "
+        "Tekan 1 untuk ketik. "
+        "Tekan 2 untuk bicara."
+    )
+
+    while True:
+        pilihan = input("[1] Ketik  [2] Bicara : ").strip()
+
+        if pilihan == "1":
+            nama = input("Nama Anda: ").strip()
+
+            if nama:
+                return nama
+
+            print("Nama tidak boleh kosong.")
+
+        elif pilihan == "2":
+            suara_tts.ucapkan_tunggu("Silakan sebutkan nama Anda.")
+
+            nama = suara_stt.dengarkan()
+
+            if nama:
+                return konfirmasi_nama(nama.strip())
+
+            print("Nama tidak berhasil dikenali.")
+            suara_tts.ucapkan("Nama tidak berhasil dikenali.")
+
+        else:
+            print("Pilihan tidak tersedia.")
+            suara_tts.ucapkan("Pilihan tidak tersedia.")
+
+# Jalankan program utama.
 def main():
-    nama = input("Nama Anda: ").strip() or "Pengguna"
+    nama = tanya_nama()
+    peran = pilih_peran()
 
-    # 1. Pilih Peran
-    suara_tts.ucapkan("Ketik 1 untuk tunanetra, 2 untuk tunarungu.")
-    peran = "tunanetra" if input("[1] Tunanetra  [2] Tunarungu : ") == "1" else "tunarungu"
-
-    # 2. Otomatis Scan & Sambungkan
     if peran == "tunanetra":
         suara_tts.ucapkan("Memindai perangkat di sekitar.")
     sambungan, nama_lawan = koneksi.cari_dan_sambung(nama, peran)
 
-    # 3. Mulai Terima Pesan di Latar Belakang
     file_koneksi = sambungan.makefile("r", encoding=config.ENC)
-    bilang(peran, f"\nTerhubung dengan {nama_lawan}! Ketik /riwayat, /balas, /status, atau /keluar\n")
-    threading.Thread(target=terima_pesan, args=(file_koneksi, peran, nama_lawan), daemon=True).start()
 
-    # 4. Loop Kirim Pesan
-    while True:
-        teks = input("Tekan Enter untuk bicara (atau perintah): " if peran == "tunanetra" else "> ").strip()
+    # Fungsi kirim yang dipakai kedua antarmuka.
+    def kirim(teks, balas=""):
+        return alur_percakapan.kirim_pesan(sambungan, peran, nama, teks, balas)
 
-        if teks == "/keluar":
-            break
-        elif teks == "/riwayat":
-            print("\n--- RIWAYAT ---\n" + (riwayat.baca_semua() or "Masih kosong."))
-        elif teks == "/status":
-            bilang(peran, f"TTS: {suara_tts.cek_status()} | STT: {suara_stt.cek_status()}")
-        elif teks.startswith("/balas "):
-            bagian = teks.split(" ", 2)
-            if len(bagian) == 3 and bagian[1].isdigit() and 1 <= int(bagian[1]) <= len(daftar_pesan):
-                kirim_pesan(sambungan, peran, nama, bagian[2], daftar_pesan[int(bagian[1]) - 1])
-            else:
-                bilang(peran, "Format salah. Contoh: /balas 1 oke siap")
-        elif peran == "tunanetra" and teks == "":
-            suara_tts.ucapkan("Silakan bicara.")
-            hasil = suara_stt.dengarkan()
-            if hasil:
-                suara_tts.ucapkan(f"Pesan: {hasil}. Enter untuk kirim, U untuk ulang.")
-                if input(f"Kirim '{hasil}'? [Enter=Ya / U=Batal]: ").lower() == "":
-                    kirim_pesan(sambungan, peran, nama, hasil)
-        elif teks:
-            kirim_pesan(sambungan, peran, nama, teks)
+    # Fungsi tampil yang dipanggil thread penerima.
+    def tampilkan(item, nomor):
+        tampilkan_pesan_masuk(peran, item, nomor)
 
+    # Status koneksi untuk menu status.
+    def cek_koneksi():
+        return "Terhubung dengan " + nama_lawan
+
+    threading.Thread(
+        target=alur_percakapan.terima_pesan,
+        args=(file_koneksi, peran, nama_lawan, daftar_pesan, tampilkan),
+        daemon=True,
+    ).start()
+    alur_percakapan.mulai()
+
+    alur_percakapan.bilang(peran, "Terhubung dengan " + nama_lawan + "!")
+
+    if peran == "tunanetra":
+        antarmuka_suara.atur_koneksi(nama, nama_lawan, "jaringan lokal", daftar_pesan)
+        antarmuka_suara.fungsi_kirim = kirim
+        antarmuka_suara.jalankan()
+    else:
+        antarmuka_teks.jalankan_menu(
+            daftar_pesan,
+            fungsi_kirim=kirim,
+            fungsi_cek_koneksi=cek_koneksi,
+            fungsi_cek_tts=suara_tts.cek_status,
+            fungsi_cek_stt=suara_stt.cek_status,
+        )
+
+    alur_percakapan.hentikan()
     sambungan.close()
     print("BRIDGE ditutup.")
 
 
-main()
+if __name__ == "__main__":
+    main()

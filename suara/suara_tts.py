@@ -8,6 +8,9 @@ try:
 except ImportError:
     pyttsx3 = None
 
+# Kunci agar dua ucapan tidak berbunyi bersamaan.
+_kunci = threading.Lock()
+
 
 # Cek apakah mesin TTS tersedia.
 def cek_status():
@@ -25,16 +28,27 @@ def _pasang_suara(mesin):
 
 # Putar satu teks menggunakan suara bawaan sistem.
 def _bicara_latar(teks):
+    if pyttsx3 is None:
+        print(f"[Suara tidak tersedia] {teks}")
+        return
     try:
-        mesin = pyttsx3.init()
-        _pasang_suara(mesin)
-        mesin.setProperty("rate", 160)
-        mesin.setProperty("volume", 1.0)
-        mesin.say(teks)
-        mesin.runAndWait()
-        mesin.stop()
+        with _kunci:
+            mesin = pyttsx3.init()
+            _pasang_suara(mesin)
+            mesin.setProperty("rate", 160)
+            mesin.setProperty("volume", 1.0)
+            mesin.say(teks)
+            mesin.runAndWait()
+            mesin.stop()
     except Exception as e:
         print(f"[Gagal membacakan suara]: {e}")
+
+
+# Bacakan teks sampai selesai sebelum mikrofon merekam.
+def ucapkan_tunggu(teks):
+    if not teks:
+        return
+    _bicara_latar(teks)
 
 
 # Bacakan teks di latar belakang agar aplikasi tetap bisa dipakai.
