@@ -1,7 +1,7 @@
 """Menu chat teks ramah pembaca layar. Materi: Pertemuan 2-4, 6, 7, 9, 14."""
-import reply_tunarungu as rt
-import riwayat_pesan as rp
-import status
+from inti import reply_tunarungu as rt
+from inti import riwayat_pesan as rp
+from inti import status
 BATAS_RIWAYAT = 10
 
 def teks_menu(): return ("Menu chat teks:  [1] Kirim  |  [2] Riwayat  |  [3] Status  |  [4] Balas  |  [5] Keluar\n"

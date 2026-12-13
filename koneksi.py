@@ -5,7 +5,7 @@ import threading
 import time
 import config
 import alamat_ip
-import suara_tts
+from suara import suara_tts
 
 BATAS_WAKTU = 30  # detik maksimal untuk mencari perangkat dan menunggu tombol L
 

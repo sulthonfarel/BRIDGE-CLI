@@ -5,14 +5,7 @@
 import os
 import sys
 
-# Tambahkan folder proyek supaya suara_stt.py dan suara_tts.py bisa diimpor.
-FOLDER = os.path.dirname(os.path.abspath(__file__))
-INDUK = os.path.dirname(FOLDER)
-if INDUK not in sys.path:
-    sys.path.append(INDUK)
-
-import suara_stt
-import suara_tts
+from suara import suara_stt, suara_tts
 
 # msvcrt hanya ada di Windows; di sistem lain panah dibaca lewat input().
 if os.name == "nt":
@@ -543,7 +536,7 @@ def jalankan():
     print("BRIDGE ditutup.")
 
 
-# Contoh pemakaian langsung: python fitur_tunanetra/antarmuka_suara.py
+# Contoh pemakaian langsung dari root: python -m tunanetra.antarmuka_suara
 if __name__ == "__main__":
     tambah_pesan("Dimas", "Halo, sudah sampai?", False)
     tambah_pesan("Anda", "Sudah, terima kasih.", True)

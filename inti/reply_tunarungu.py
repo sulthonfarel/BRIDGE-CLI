@@ -1,5 +1,5 @@
 """Balasan teks untuk pengguna tunarungu. Materi: Pertemuan 2-4, 6, 7, 9, 14."""
-import riwayat_pesan as rp
+from inti import riwayat_pesan as rp
 
 def _isi(item, kunci):
     if type(item) != dict or kunci not in item or item[kunci] is None: return ""
