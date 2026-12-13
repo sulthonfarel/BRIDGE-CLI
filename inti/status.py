@@ -1,5 +1,5 @@
 """Status koneksi/TTS/STT lewat callback. Materi: Pertemuan 2-4, 6, 9, 14."""
-import riwayat_pesan as rp
+from inti import riwayat_pesan as rp
 BELUM_TERSEDIA = 'belum tersedia'
 
 def _teks_status(nilai):

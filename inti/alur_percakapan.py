@@ -3,8 +3,8 @@
 import time
 
 import koneksi
-import riwayat_pesan
-import suara_tts
+from inti import riwayat_pesan
+from suara import suara_tts
 
 _AKTIF = True
 

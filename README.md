@@ -38,7 +38,7 @@ Butuh **Python 3.10 atau lebih baru** (`python --version`; di Windows kadang `py
 
 Cek hasilnya (TTS lalu STT):
 
-    python -c "import suara_tts; suara_tts.ucapkan('Halo, ini tes')"
+    python -c "from suara import suara_tts; suara_tts.ucapkan('Halo, ini tes')"
 
 Mengerjakan bagian jaringan saja? Langkah 4 sampai 6 boleh dilewati, karena `koneksi.py` hanya memakai pustaka bawaan Python.
 
@@ -48,7 +48,9 @@ Dua komputer di Wi-Fi/LAN yang sama, jalankan dari folder proyek dengan venv akt
 
     python main.py
 
-Alurnya: masukkan nama > pilih peran (1 Tunanetra, 2 Tunarungu) > pilih perangkat yang ditemukan (`L` Hubungkan / `S` Scan ulang) > chat setelah kedua sisi terhubung.
+Alurnya: pilih peran (1 Tunanetra, 2 Tunarungu) > masukkan nama > pilih perangkat yang ditemukan (`L` Hubungkan / `S` Scan ulang) > chat setelah kedua sisi terhubung.
+
+- Tunanetra menjawab nama dengan suara; bila STT gagal atau tidak ada mikrofon, nama bisa diketik.
 
 - Tunarungu: menu teks `[1] Kirim  [2] Riwayat  [3] Status  [4] Balas  [5] Keluar`.
 - Tunanetra: menu suara `[1] Bicara  [2] Riwayat  [3] Status  [4] Keluar`; panah atas/bawah memilih pesan, Enter membalas pesan terpilih. Setelah merekam, hasil STT dibacakan ulang: 1 kirim, 2 putar ulang, 3 rekam ulang, 4 batal.
@@ -68,14 +70,39 @@ Wajib untuk semua anggota. Alasannya: pustaka suara cukup besar dan bisa bentrok
 | Format pesan | JSON satu baris per pesan (`isi`, `waktu`, `balas`) | |
 | TTS (teks ke suara) | `pyttsx3` | Offline, memakai suara bawaan OS |
 | STT (suara ke teks) | `faster-whisper`, `sounddevice`, `numpy` | Whisper offline (model diunduh sekali) |
-| Antarmuka Tunarungu | CLI teks (stdlib) | `antarmuka_teks.py` |
-| Antarmuka Tunanetra | CLI + TTS/STT | `fitur_tunanetra/antarmuka_suara.py` |
-| Riwayat pesan | stdlib `json` (file `.jsonl`) | `riwayat_pesan.py` |
+| Antarmuka Tunarungu | CLI teks (stdlib) | `tunarungu/antarmuka_teks.py` |
+| Antarmuka Tunanetra | CLI + TTS/STT | `tunanetra/antarmuka_suara.py` |
+| Riwayat pesan | stdlib `json` (file `.jsonl`) | `inti/riwayat_pesan.py` |
 | Pengujian | Belum ada pengujian otomatis | Alat bantu manual: `cek_jaringan.py` |
 
 Techstack per file ada di tabel "Struktur, fungsi, dan techstack tiap file" di bawah, dan juga di dua baris komentar awal tiap file (`Modul:` dan `Techstack:`).
 
 ## Struktur, fungsi, dan techstack tiap file
+
+Struktur folder:
+
+    BRIDGE-CLI/
+    ├── main.py
+    ├── config.py
+    ├── koneksi.py
+    ├── alamat_ip.py
+    ├── cek_jaringan.py
+    ├── requirements.txt
+    ├── README.md
+    ├── inti/
+    │   ├── alur_percakapan.py
+    │   ├── riwayat_pesan.py
+    │   ├── status.py
+    │   └── reply_tunarungu.py
+    ├── tunarungu/
+    │   └── antarmuka_teks.py
+    ├── tunanetra/
+    │   └── antarmuka_suara.py
+    └── suara/
+        ├── suara_tts.py
+        └── suara_stt.py
+
+Tiap folder berisi `__init__.py` agar dianggap paket Python. Jalankan program dari folder root (`python main.py`) supaya impor antar-folder berjalan; modul di dalam folder tidak dijalankan langsung.
 
 Status: **Ditetapkan** = sudah dipakai di kode. **Usulan** = rencana awal, belum ada kode; pemilik file boleh mengubahnya, asal memperbarui tabel ini, baris `# Techstack:` di file, dan `requirements.txt` jika memakai pustaka pihak ketiga.
 
@@ -85,14 +112,14 @@ Status: **Ditetapkan** = sudah dipakai di kode. **Usulan** = rencana awal, belum
 | `config.py` | Port dan pengaturan | Konstanta | Ditetapkan |
 | `requirements.txt` | Daftar pustaka pihak ketiga | — | Ditetapkan |
 | `koneksi.py` | Penemuan perangkat (UDP) dan sambungan pesan (TCP) | stdlib: socket, json, threading | Ditetapkan |
-| `alur_percakapan.py` | Inti kirim, terima, dan simpan pesan | stdlib: time; `koneksi.py`, `riwayat_pesan.py`, `suara_tts.py` | Ditetapkan |
-| `riwayat_pesan.py` | Model pesan di memori + simpan/muat JSON Lines | stdlib: json, time, threading | Ditetapkan |
-| `status.py` | Format status koneksi/TTS/STT lewat callback | stdlib; `riwayat_pesan.py` | Ditetapkan |
-| `reply_tunarungu.py` | Logika membalas pesan (konfirmasi kirim/ubah/batal) | stdlib; `riwayat_pesan.py` | Ditetapkan |
-| `antarmuka_teks.py` | Menu chat teks tunarungu | stdlib | Ditetapkan |
-| `fitur_tunanetra/antarmuka_suara.py` | Menu chat suara tunanetra (TTS/STT, riwayat, balas) | stdlib: os, sys, msvcrt; `suara_tts.py`, `suara_stt.py` | Ditetapkan |
-| `suara_tts.py` | Teks menjadi suara (TTS) | pyttsx3 | Ditetapkan |
-| `suara_stt.py` | Suara menjadi teks (STT) | faster-whisper, sounddevice, numpy | Ditetapkan |
+| `inti/alur_percakapan.py` | Inti kirim, terima, dan simpan pesan | stdlib: time; `koneksi.py`, `inti/riwayat_pesan.py`, `suara/suara_tts.py` | Ditetapkan |
+| `inti/riwayat_pesan.py` | Model pesan di memori + simpan/muat JSON Lines | stdlib: json, time, threading | Ditetapkan |
+| `inti/status.py` | Format status koneksi/TTS/STT lewat callback | stdlib; `inti/riwayat_pesan.py` | Ditetapkan |
+| `inti/reply_tunarungu.py` | Logika membalas pesan (konfirmasi kirim/ubah/batal) | stdlib; `inti/riwayat_pesan.py` | Ditetapkan |
+| `tunarungu/antarmuka_teks.py` | Menu chat teks tunarungu | stdlib | Ditetapkan |
+| `tunanetra/antarmuka_suara.py` | Menu chat suara tunanetra (TTS/STT, riwayat, balas) | stdlib: os, sys, msvcrt; `suara/suara_tts.py`, `suara/suara_stt.py` | Ditetapkan |
+| `suara/suara_tts.py` | Teks menjadi suara (TTS) | pyttsx3 | Ditetapkan |
+| `suara/suara_stt.py` | Suara menjadi teks (STT) | faster-whisper, sounddevice, numpy | Ditetapkan |
 | `alamat_ip.py` | Mencari IP komputer ini | stdlib: socket | Ditetapkan |
 | `cek_jaringan.py` | Alat uji broadcast UDP manual | stdlib: socket | Ditetapkan |
 
@@ -100,10 +127,10 @@ Status: **Ditetapkan** = sudah dipakai di kode. **Usulan** = rencana awal, belum
 
 Sudah dipakai oleh antarmuka tunanetra. Tes cepat:
 
-    python -c "import suara_tts; suara_tts.ucapkan('Halo, ini tes')"
-    python -c "import suara_stt; print(suara_stt.dengarkan())"
+    python -c "from suara import suara_tts; suara_tts.ucapkan('Halo, ini tes')"
+    python -c "from suara import suara_stt; print(suara_stt.dengarkan())"
 
-- STT: saat pertama dipanggil, model Whisper `small` (lihat `MODEL` di `suara_stt.py`) diunduh, setelahnya offline. Ubah ke `tiny` (cepat, kurang akurat) atau `base` (lebih ringan). Merekam sampai hening 1,2 detik atau maksimal 15 detik.
+- STT: saat pertama dipanggil, model Whisper `small` (lihat `MODEL` di `suara/suara_stt.py`) diunduh, setelahnya offline. Ubah ke `tiny` (cepat, kurang akurat) atau `base` (lebih ringan). Merekam sampai hening 1,2 detik atau maksimal 15 detik.
 - TTS: tanpa suara Indonesia di OS, kata dibaca dengan logat asing.
 - Jika pustaka belum terpasang, `ucapkan()` hanya mencetak teks dan `dengarkan()` mengembalikan None dengan pesan jelas.
 
@@ -129,7 +156,7 @@ Pencarian perangkat dibatasi 30 detik (`BATAS_WAKTU` di `koneksi.py`). Bila tida
 
 ## Catatan
 
-- `main.py` hanya mengatur alur; logika pesan ada di `alur_percakapan.py`, tampilan di `antarmuka_teks.py` dan `fitur_tunanetra/antarmuka_suara.py`.
+- `main.py` hanya mengatur alur; logika pesan ada di `inti/alur_percakapan.py`, tampilan di `tunarungu/antarmuka_teks.py` dan `tunanetra/antarmuka_suara.py`.
 - Riwayat lama berbasis txt (`riwayat.py`, `riwayat_chat.txt`) sudah dihapus; sekarang memakai `riwayat_pesan.jsonl`.
 - Belum ada pengujian otomatis; `cek_jaringan.py` dipakai manual.
 - Belum diuji di dua komputer sungguhan dan dengan mikrofon/speaker sungguhan.
