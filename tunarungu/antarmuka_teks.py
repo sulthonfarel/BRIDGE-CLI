@@ -98,7 +98,4 @@ def jalankan_menu(daftar_pesan=None, fungsi_kirim=None, fungsi_cek_koneksi=None,
         elif rt.sama_salah_satu(pilihan, ("5", "keluar", "Keluar", "KELUAR", "exit", "Exit", "EXIT", "x", "X")): break
         elif pilihan == "": fungsi_cetak("Pilihan tidak boleh kosong. Ketik angka 1 sampai 5.")
         else: fungsi_cetak("Pilihan tidak dikenal. Ketik angka 1 sampai 5.")
-    sampaikan("Menu chat ditutup.", fungsi_tts, fungsi_cetak)
-
-if __name__ == "__main__":
-    jalankan_menu()
+    sampaikan("Menu chat ditutup.", fungsi_tts, fungsi_cetak)       
