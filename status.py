@@ -10,7 +10,10 @@ def _teks_status(nilai):
 
 def _periksa(fungsi, jenis):
     if not rp.bisa_dipanggil(fungsi): return BELUM_TERSEDIA
-    hasil = fungsi()
+    try:
+        hasil = fungsi()
+    except Exception:
+        return BELUM_TERSEDIA
     if type(hasil) == str: return _teks_status(hasil)
     if hasil is True:
         if jenis == 'koneksi': return 'terhubung'

@@ -39,6 +39,15 @@ berjalan = True
 fungsi_kirim = None
 
 
+# Atur data koneksi dari main.py sebelum chat dimulai.
+def atur_koneksi(nama_baru, lawan_baru, info_koneksi, daftar):
+    global nama_saya, nama_lawan, koneksi, daftar_pesan
+    nama_saya = nama_baru
+    nama_lawan = lawan_baru
+    koneksi = info_koneksi
+    daftar_pesan = daftar
+
+
 # Teks rata tengah tanpa method center.
 def tengah(teks, lebar):
     sisa = lebar - len(teks)
@@ -158,8 +167,12 @@ def teks_balasan(p):
 
 
 # Terima pesan dari modul jaringan lalu bacakan.
-def terima_pesan(pengirim, teks, balas="", balas_no=0):
-    tambah_pesan(pengirim, teks, False, balas, balas_no)
+def terima_pesan(pengirim, teks, balas="", balas_no=0, simpan=True):
+    global pilih_pesan
+    if simpan:
+        tambah_pesan(pengirim, teks, False, balas, balas_no)
+    else:
+        pilih_pesan = len(daftar_pesan) - 1
     info = "Pesan baru dari " + pengirim + ": " + teks
     if balas != "":
         info = "Pesan baru dari " + pengirim + ", membalas"
@@ -176,9 +189,13 @@ def kirim_pesan(teks, indeks_balas=-1):
     if 0 <= indeks_balas < len(daftar_pesan):
         balas = daftar_pesan[indeks_balas]["teks"]
         balas_no = indeks_balas + 1
+    berhasil = True
     if fungsi_kirim != None:
-        fungsi_kirim(teks, balas)
+        berhasil = fungsi_kirim(teks, balas) is True
+    if not berhasil:
+        return False
     tambah_pesan(nama_saya, teks, True, balas, balas_no)
+    return True
 
 
 # Geser pilihan pesan dengan panah lalu bacakan pesan yang dipilih.
@@ -378,7 +395,10 @@ def konfirmasi():
         pilih = input("Pilih: ").strip()
         if pilih == "1":
             membalas = 0 <= balas_ke < len(daftar_pesan)
-            kirim_pesan(draf, balas_ke)
+            terkirim = kirim_pesan(draf, balas_ke)
+            if not terkirim:
+                bicara("Pesan gagal dikirim. Ketik 1 untuk coba lagi, atau 4 untuk batal.")
+                continue
             if membalas:
                 bicara("Balasan terkirim.")
             else:

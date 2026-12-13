@@ -80,10 +80,10 @@ def balas_pesan(pesan_masuk, fungsi_kirim=None, daftar_pesan=None, fungsi_input=
         teks = minta_balasan(fungsi_input, fungsi_cetak)
         if teks is None: return None
     if daftar_pesan is None: daftar_pesan = []
-    pengirim = _isi(pesan_masuk, "pengirim")
-    berhasil, pesan_error = kirim_lewat_callback(fungsi_kirim, teks, pengirim, "Balasan")
+    teks_dibalas = ambil_teks(pesan_masuk)
+    berhasil, pesan_error = kirim_lewat_callback(fungsi_kirim, teks, teks_dibalas, "Balasan")
     if not berhasil: fungsi_cetak(pesan_error); return None
-    item = rp.simpan_pesan_keluar(daftar_pesan, teks, waktu=waktu, balas=pengirim)
+    item = rp.simpan_pesan_keluar(daftar_pesan, teks, waktu=waktu, balas=teks_dibalas)
     if item is None: fungsi_cetak("Balasan terkirim, tetapi gagal dicatat."); return None
     fungsi_cetak("Balasan terkirim."); return item
 
