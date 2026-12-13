@@ -8,7 +8,7 @@ Butuh **Python 3.10 atau lebih baru** (`python --version`; di Windows kadang `py
 
 1. Masuk ke folder proyek:
 
-       cd bridge_app
+       cd BRIDGE-CLI
 
 2. Buat virtual environment:
 
@@ -36,26 +36,24 @@ Butuh **Python 3.10 atau lebih baru** (`python --version`; di Windows kadang `py
 6. Windows, khusus suara Indonesia: Settings > Time & Language > Speech > Add voices > Indonesian.
 7. Izinkan Python di Firewall (jaringan privat) saat popup muncul; port UDP 5051 dan TCP 5050.
 
-Cek hasilnya:
+Cek hasilnya (TTS lalu STT):
 
-    python suara/text_to_speech.py "Halo, ini tes"
+    python -c "import suara_tts; suara_tts.ucapkan('Halo, ini tes')"
 
-Mengerjakan bagian jaringan saja? Langkah 4 sampai 6 boleh dilewati, karena `koneksi/` hanya memakai pustaka bawaan Python.
+Mengerjakan bagian jaringan saja? Langkah 4 sampai 6 boleh dilewati, karena `koneksi.py` hanya memakai pustaka bawaan Python.
 
 ## Menjalankan chat
 
-Dua komputer di Wi-Fi/LAN yang sama, jalankan dari dalam `bridge_app` dengan venv aktif:
+Dua komputer di Wi-Fi/LAN yang sama, jalankan dari folder proyek dengan venv aktif:
 
-    python main.py --nama Dimas
-    python main.py --nama Aurora
+    python main.py
 
-Alurnya: pilih peran (1 Tunanetra, 2 Tunarungu) > scan perangkat > terhubung, ketik `L` Lanjutkan atau `S` Scan ulang > chat setelah kedua sisi Lanjutkan. Hanya perangkat berperan berlawanan yang tersambung.
+Alurnya: masukkan nama > pilih peran (1 Tunanetra, 2 Tunarungu) > pilih perangkat yang ditemukan (`L` Hubungkan / `S` Scan ulang) > chat setelah kedua sisi terhubung.
 
-- Tunarungu: ketik pesan lalu Enter, `/keluar` untuk berhenti.
-- Tunanetra: ketik `M` bicara (STT), `S` dengar ulang pesan terakhir, `Q` keluar, masing-masing diakhiri Enter. Setelah `M`, hasil STT dibacakan ulang: Enter saja untuk kirim, `M` untuk rekam ulang, `B` untuk batal; semua keluaran dibacakan (TTS) dan tetap tampil di layar.
-- `--peran tunanetra` atau `--peran tunarungu` melewati layar pilih peran.
-- Uji di satu komputer: dua terminal dengan port berbeda (`--port 5060` dan `--port 5061`). Ctrl+C untuk batal.
-- Antarmuka sekarang minimal (placeholder untuk dikembangkan kelompok masing-masing).
+- Tunarungu: menu teks `[1] Kirim  [2] Riwayat  [3] Status  [4] Balas  [5] Keluar`.
+- Tunanetra: menu suara `[1] Bicara  [2] Riwayat  [3] Status  [4] Keluar`; panah atas/bawah memilih pesan, Enter membalas pesan terpilih. Setelah merekam, hasil STT dibacakan ulang: 1 kirim, 2 putar ulang, 3 rekam ulang, 4 batal.
+- Riwayat percakapan disimpan ke `riwayat_pesan.jsonl` (satu baris JSON per pesan) dan tidak ikut Git.
+- Uji di satu komputer: dua terminal; satu sisi memindai lebih dulu, sisi lain menyusul.
 
 ## Virtual environment (venv)
 
@@ -66,14 +64,14 @@ Wajib untuk semua anggota. Alasannya: pustaka suara cukup besar dan bisa bentrok
 | Fitur | Teknologi | Catatan |
 |---|---|---|
 | Penemuan perangkat | Python stdlib: `socket` (UDP broadcast), `json`, `threading` | Tanpa install |
-| Koneksi chat | Python stdlib: `socket` (TCP), `threading`, `queue`, `json` | Tanpa install |
-| Format pesan | JSON satu baris per pesan | |
+| Koneksi chat | Python stdlib: `socket` (TCP), `threading`, `json` | Tanpa install |
+| Format pesan | JSON satu baris per pesan (`isi`, `waktu`, `balas`) | |
 | TTS (teks ke suara) | `pyttsx3` | Offline, memakai suara bawaan OS |
-| STT (suara ke teks) | `faster-whisper`, `sounddevice`, `numpy`; opsional `google-genai` (Gemini API) | Whisper offline (model diunduh sekali); Gemini online, aktif jika `GEMINI_API_KEY` diisi |
-| Antarmuka Tunarungu | CLI teks (stdlib), versi minimal | Dikembangkan pemilik file |
-| Antarmuka Tunanetra | CLI + TTS/STT dari `suara/`, versi minimal | Dikembangkan pemilik file |
-| Riwayat pesan | Usulan: stdlib `json` (`.jsonl`) atau `sqlite3` | Dipilih kelompok riwayat |
-| Pengujian | Usulan: stdlib `unittest` | Dipilih kelompok uji |
+| STT (suara ke teks) | `faster-whisper`, `sounddevice`, `numpy` | Whisper offline (model diunduh sekali) |
+| Antarmuka Tunarungu | CLI teks (stdlib) | `antarmuka_teks.py` |
+| Antarmuka Tunanetra | CLI + TTS/STT | `fitur_tunanetra/antarmuka_suara.py` |
+| Riwayat pesan | stdlib `json` (file `.jsonl`) | `riwayat_pesan.py` |
+| Pengujian | Belum ada pengujian otomatis | Alat bantu manual: `cek_jaringan.py` |
 
 Techstack per file ada di tabel "Struktur, fungsi, dan techstack tiap file" di bawah, dan juga di dua baris komentar awal tiap file (`Modul:` dan `Techstack:`).
 
@@ -83,87 +81,45 @@ Status: **Ditetapkan** = sudah dipakai di kode. **Usulan** = rencana awal, belum
 
 | File | Fungsi | Techstack | Status |
 |---|---|---|---|
-| `main.py` | Titik masuk program | stdlib: argparse, socket | Ditetapkan |
-| `config.py` | Port dan pengaturan | Tidak ada (konstanta) | Ditetapkan |
-| `requirements.txt` | Daftar pustaka pihak ketiga | Daftar pustaka pihak ketiga | Ditetapkan |
-| `koneksi/penemuan_perangkat.py` | Saling menemukan perangkat lewat UDP broadcast | stdlib: socket (UDP broadcast), json, threading, time | Ditetapkan |
-| `koneksi/sambungan_tcp.py` | Buka, terima, kirim, dan baca koneksi TCP | stdlib: socket (TCP), json, threading | Ditetapkan |
-| `koneksi/pesan_tes.py` | Satu pesan tes untuk memastikan koneksi hidup | Tidak ada tambahan | Ditetapkan |
-| `inti/alur_aplikasi.py` | Alur: pilih peran, scan, terhubung, lanjut atau scan ulang, chat | stdlib: queue, threading, time, uuid | Ditetapkan |
-| `inti/pilih_peran.py` | Layar pilih peran di awal aplikasi | stdlib; memakai `suara/text_to_speech.py` | Ditetapkan |
-| `inti/antrean_kejadian.py` | Antrean kejadian antar bagian program | stdlib: queue | Usulan |
-| `inti/format_pesan.py` | Format pesan yang dikirim antar perangkat | stdlib: json (mengikuti format pesan di `alur_aplikasi.py`) | Usulan |
-| `inti/kontrak_antarmuka.py` | Method yang wajib dimiliki tiap antarmuka | stdlib: abc | Usulan |
-| `inti/balas_pesan.py` | Logika membalas pesan tertentu | stdlib saja; memakai id pesan dan field `reply_to` | Usulan |
-| `inti/riwayat_pesan.py` | Simpan dan muat riwayat percakapan | stdlib: json (file `.jsonl`) atau sqlite3 | Usulan |
-| `tunarungu/antarmuka_teks.py` | Tampilan dan masukan berbasis teks | stdlib: sys, threading (CLI; GUI di luar lingkup SKPL 1.4 poin 2) | Ditetapkan (minimal) |
-| `tunarungu/notifikasi_visual.py` | Penanda visual pesan baru dan status lawan | stdlib: kode warna ANSI; atau colorama/rich (pihak ketiga, perlu disepakati) | Usulan |
-| `tunarungu/tampilan_riwayat.py` | Tampilan riwayat mode tunarungu | sama dengan notifikasi visual; memakai `inti/riwayat_pesan.py` | Usulan |
-| `tunanetra/antarmuka_suara.py` | Masukan dan keluaran berbasis suara | stdlib: sys, threading; memakai modul `suara/` dan `konfirmasi_suara.py` | Ditetapkan (minimal) |
-| `tunanetra/konfirmasi_suara.py` | Konfirmasi sebelum pesan dikirim (bacakan ulang hasil STT; Enter kirim, M ulang, B batal) | Tidak ada | Ditetapkan |
-| `tunanetra/tombol_pintas.py` | Pemetaan tombol pintas | stdlib: msvcrt (Windows), termios/tty (Linux/macOS) agar tombol tanpa Enter; atau pynput (pihak ketiga, perlu disepakati) | Usulan |
-| `tunanetra/riwayat_suara.py` | Pembacaan riwayat lewat suara | memakai `suara/text_to_speech.py` dan `inti/riwayat_pesan.py` | Usulan |
-| `suara/speech_to_text.py` | Suara menjadi teks (STT) | faster-whisper, sounddevice, numpy; opsional google-genai (Gemini, menunggu persetujuan SKPL) | Ditetapkan (Whisper); Gemini opsional |
-| `suara/text_to_speech.py` | Teks menjadi suara (TTS) | pyttsx3 | Ditetapkan |
-| `util/alamat_ip.py` | Mencari IP komputer ini | stdlib: socket | Ditetapkan |
-| `util/log_debug.py` | Log teknis untuk debugging | stdlib: logging | Usulan |
-| `uji/uji_koneksi.py` | Pengujian koneksi dua perangkat | stdlib: unittest (atau pytest, pihak ketiga) | Usulan |
-| `uji/uji_pesan.py` | Pengujian kirim dan terima pesan | stdlib: unittest (atau pytest, pihak ketiga) | Usulan |
+| `main.py` | Titik masuk: pilih peran, sambungkan, jalankan antarmuka | stdlib: threading | Ditetapkan |
+| `config.py` | Port dan pengaturan | Konstanta | Ditetapkan |
+| `requirements.txt` | Daftar pustaka pihak ketiga | — | Ditetapkan |
+| `koneksi.py` | Penemuan perangkat (UDP) dan sambungan pesan (TCP) | stdlib: socket, json, threading | Ditetapkan |
+| `alur_percakapan.py` | Inti kirim, terima, dan simpan pesan | stdlib: time; `koneksi.py`, `riwayat_pesan.py`, `suara_tts.py` | Ditetapkan |
+| `riwayat_pesan.py` | Model pesan di memori + simpan/muat JSON Lines | stdlib: json, time, threading | Ditetapkan |
+| `status.py` | Format status koneksi/TTS/STT lewat callback | stdlib; `riwayat_pesan.py` | Ditetapkan |
+| `reply_tunarungu.py` | Logika membalas pesan (konfirmasi kirim/ubah/batal) | stdlib; `riwayat_pesan.py` | Ditetapkan |
+| `antarmuka_teks.py` | Menu chat teks tunarungu | stdlib | Ditetapkan |
+| `fitur_tunanetra/antarmuka_suara.py` | Menu chat suara tunanetra (TTS/STT, riwayat, balas) | stdlib: os, sys, msvcrt; `suara_tts.py`, `suara_stt.py` | Ditetapkan |
+| `suara_tts.py` | Teks menjadi suara (TTS) | pyttsx3 | Ditetapkan |
+| `suara_stt.py` | Suara menjadi teks (STT) | faster-whisper, sounddevice, numpy | Ditetapkan |
+| `alamat_ip.py` | Mencari IP komputer ini | stdlib: socket | Ditetapkan |
+| `cek_jaringan.py` | Alat uji broadcast UDP manual | stdlib: socket | Ditetapkan |
 
 ## Suara (TTS dan STT)
 
-Belum disambungkan ke antarmuka tunanetra. Tes cepat:
+Sudah dipakai oleh antarmuka tunanetra. Tes cepat:
 
-    python suara/text_to_speech.py "Halo, ini tes"   # harus terdengar DUA kali: teks Anda, lalu "Ini ucapan kedua."
-    python suara/speech_to_text.py
+    python -c "import suara_tts; suara_tts.ucapkan('Halo, ini tes')"
+    python -c "import suara_stt; print(suara_stt.dengarkan())"
 
-- STT: saat pertama dipanggil, model Whisper "base" (sekitar 140 MB) diunduh, setelahnya offline. Ubah `MODEL` di `speech_to_text.py` ke "tiny" (cepat, kurang akurat) atau "small" (lebih akurat, lebih lambat). Merekam sampai hening 1,2 detik atau maksimal 15 detik.
+- STT: saat pertama dipanggil, model Whisper `small` (lihat `MODEL` di `suara_stt.py`) diunduh, setelahnya offline. Ubah ke `tiny` (cepat, kurang akurat) atau `base` (lebih ringan). Merekam sampai hening 1,2 detik atau maksimal 15 detik.
 - TTS: tanpa suara Indonesia di OS, kata dibaca dengan logat asing.
 - Jika pustaka belum terpasang, `ucapkan()` hanya mencetak teks dan `dengarkan()` mengembalikan None dengan pesan jelas.
 
-## STT dengan Gemini (opsional)
-
-Bawaannya STT memakai Whisper offline. Jika variabel lingkungan `GEMINI_API_KEY` terisi, STT memakai Gemini API; kalau Gemini gagal (tanpa internet, kuota habis, model salah), otomatis kembali ke Whisper.
-
-1. Buat API key di Google AI Studio (https://aistudio.google.com), tiap anggota memakai key sendiri.
-2. Isi di terminal yang sama dengan tempat program dijalankan:
-
-       # Windows (CMD)
-       set GEMINI_API_KEY=isi_key_anda
-       # Windows (PowerShell)
-       $env:GEMINI_API_KEY="isi_key_anda"
-       # macOS / Linux
-       export GEMINI_API_KEY=isi_key_anda
-
-3. Cek: `python suara/speech_to_text.py` (baris pertama menampilkan mesin yang dipakai).
-
-- Ganti model: `GEMINI_MODEL=nama_model`. Nama model di dokumentasi Gemini berubah-ubah; cek daftar terbaru di ai.google.dev jika muncul error model tidak ditemukan.
-- Paksa offline: `STT_MESIN=whisper`.
-- **Jangan** menaruh key di kode, README, atau Git. `.env` sudah ada di `.gitignore`.
-- **Perhatian:** audio dikirim ke server Google, jadi butuh internet. SKPL membatasi lingkup ke LAN, jadi pemakaian Gemini perlu disepakati dengan PM/dosen. Cek juga ketentuan data untuk tier yang dipakai.
-
 ## Cara kerja koneksi (singkat)
 
-1. Tiap komputer menyiarkan "saya BRIDGE" lewat UDP (port 5051) tiap detik.
-2. Komputer lain yang mendengar mencatat IP pengirim.
-3. Komputer ber-ID acak lebih kecil membuka koneksi TCP (port 5050), agar tidak terjadi dua koneksi sekaligus.
-4. Setelah tersambung, masing-masing mengirim perkenalan (nama dan peran) berformat satu baris JSON, lalu konfirmasi Lanjutkan, lalu chat.
+1. Tiap komputer menyiarkan `BRIDGE|id|nama` lewat UDP (port 5051) tiap 0,5 detik.
+2. Komputer ber-ID acak lebih kecil membuka koneksi TCP (port 5050), agar tidak terjadi dua koneksi sekaligus.
+3. Setelah tersambung, chat dimulai; tiap pesan dikirim sebagai satu baris JSON (`isi`, `waktu`, `balas`).
+
+Pencarian perangkat dibatasi 30 detik (`BATAS_WAKTU` di `koneksi.py`). Bila tidak ada perangkat ditemukan, program menampilkan pesan dan menunggu Enter untuk scan ulang. Socket chat dikembalikan ke mode blocking setelah tersambung, supaya percakapan tidak terputus saat lawan diam.
 
 ## Kalau tidak saling menemukan
 
 - Windows Firewall: izinkan Python di jaringan privat (UDP 5051 dan TCP 5050).
 - Wi-Fi kampus atau publik sering memblokir broadcast; coba hotspot HP.
 - Cek IP dengan `ipconfig` (Windows) atau `hostname -I` (Linux).
-
-## Pembagian kerja (isi nama)
-
-| Folder | Pemilik |
-|---|---|
-| `koneksi/`, `inti/`, `main.py`, `config.py` | Tech Lead |
-| `tunarungu/` | (isi) |
-| `tunanetra/` | (isi) |
-| `suara/` | (isi) |
-| `uji/` | (isi) |
 
 ## Aturan penulisan
 
@@ -173,5 +129,7 @@ Bawaannya STT memakai Whisper offline. Jika variabel lingkungan `GEMINI_API_KEY`
 
 ## Catatan
 
-- Antarmuka tunarungu dan tunanetra baru minimal; `koneksi/pesan_tes.py` tidak lagi dipanggil `main.py`, dipertahankan untuk pengujian.
-- Belum diuji di dua komputer sungguhan (baru dua proses di satu mesin), dan kode suara belum diuji dengan mikrofon dan speaker sungguhan.
+- `main.py` hanya mengatur alur; logika pesan ada di `alur_percakapan.py`, tampilan di `antarmuka_teks.py` dan `fitur_tunanetra/antarmuka_suara.py`.
+- Riwayat lama berbasis txt (`riwayat.py`, `riwayat_chat.txt`) sudah dihapus; sekarang memakai `riwayat_pesan.jsonl`.
+- Belum ada pengujian otomatis; `cek_jaringan.py` dipakai manual.
+- Belum diuji di dua komputer sungguhan dan dengan mikrofon/speaker sungguhan.
