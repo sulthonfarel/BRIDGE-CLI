@@ -2,13 +2,12 @@
 
 import threading
 
-import alur_percakapan
-import antarmuka_teks
+from inti import alur_percakapan
+from tunarungu import antarmuka_teks
 import config
 import koneksi
-import suara_stt
-import suara_tts
-from fitur_tunanetra import antarmuka_suara
+from suara import suara_stt, suara_tts
+from tunanetra import antarmuka_suara
 
 daftar_pesan = []
 
@@ -22,16 +21,71 @@ def tampilkan_pesan_masuk(peran, item, nomor):
         antarmuka_teks.tampilkan_pesan(item, nomor)
 
 
+# Tanyakan peran pengguna.
+def pilih_peran():
+
+    suara_tts.ucapkan(
+        "Ketik 1 untuk tunanetra, 2 untuk tunarungu."
+    )
+
+    while True:
+        pilihan = input(
+            "[1] Tunanetra  [2] Tunarungu : "
+        ).strip()
+
+        if pilihan == "1":
+            return "tunanetra"
+
+        elif pilihan == "2":
+            return "tunarungu"
+
+        else:
+            print("Pilihan tidak tersedia.")
+            suara_tts.ucapkan("Pilihan tidak tersedia.")
+
+
+# Tanyakan nama; tunanetra boleh menjawab dengan suara.
+def tanya_nama():
+
+    print("=== Pilih Cara Memasukan Nama ===")
+
+    suara_tts.ucapkan(
+        "Pilih cara memasukkan nama. "
+        "Tekan 1 untuk ketik. "
+        "Tekan 2 untuk bicara."
+    )
+
+    while True:
+        pilihan = input("[1] Ketik  [2] Bicara : ").strip()
+
+        if pilihan == "1":
+            nama = input("Nama Anda: ").strip()
+
+            if nama:
+                return nama
+
+            print("Nama tidak boleh kosong.")
+
+        elif pilihan == "2":
+            suara_tts.ucapkan("Silakan sebutkan nama Anda.")
+
+            nama = suara_stt.dengarkan()
+
+            if nama:
+                print("Nama Anda:", nama)
+                return nama.strip()
+
+            print("Nama tidak berhasil dikenali.")
+            suara_tts.ucapkan("Nama tidak berhasil dikenali.")
+
+        else:
+            print("Pilihan tidak tersedia.")
+            suara_tts.ucapkan("Pilihan tidak tersedia.")
+
 # Jalankan program utama.
 def main():
-    nama = input("Nama Anda: ").strip() or "Pengguna"
-
-    suara_tts.ucapkan("Ketik 1 untuk tunanetra, 2 untuk tunarungu.")
-    pilihan = input("[1] Tunanetra  [2] Tunarungu : ").strip()
-    if pilihan == "1":
-        peran = "tunanetra"
-    else:
-        peran = "tunarungu"
+    nama = tanya_nama()
+    peran = pilih_peran()
 
     if peran == "tunanetra":
         suara_tts.ucapkan("Memindai perangkat di sekitar.")
