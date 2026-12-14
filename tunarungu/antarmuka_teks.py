@@ -32,7 +32,7 @@ pilih_pesan = 0
 draf_pesan = ""
 MENUNGGU_TUNANETRA = False
 _status_berubah = False
-fungsi_scan = None
+minta_scan = False
 
 
 # Atur data koneksi dan identitas eksplisit dari main.py sebelum chat dimulai.
@@ -493,6 +493,7 @@ def balas_pesan(daftar_pesan, fungsi_kirim=None, fungsi_input=input, fungsi_ceta
 # Tampilkan layar status koneksi, audio, dan opsi scan ulang perangkat.
 def buka_status(fungsi_cek_koneksi=None, fungsi_cek_tts=None, fungsi_cek_stt=None,
                 fungsi_scan=None, fungsi_input=input, fungsi_cetak=print):
+    global minta_scan
     catatan_aksi = ""
     while True:
         bersihkan()
@@ -524,7 +525,8 @@ def buka_status(fungsi_cek_koneksi=None, fungsi_cek_tts=None, fungsi_cek_stt=Non
             hasil_baru = status.ambil_status(fungsi_cek_koneksi, fungsi_cek_tts, fungsi_cek_stt)
             catatan_aksi = "[Cek Sinyal] " + status.format_status(hasil_baru)
         elif rt.sama_salah_satu(pilih, ("2", "scan", "cari")):
-            catatan_aksi = cari_perangkat(fungsi_scan, fungsi_cetak)
+            minta_scan = True
+            return
         elif rt.sama_salah_satu(pilih, ("3", "kembali", "0", "")):
             return
         else:
@@ -536,7 +538,8 @@ def jalankan_menu(daftar_pesan=None, fungsi_kirim=None, fungsi_cek_koneksi=None,
                   fungsi_cek_tts=None, fungsi_cek_stt=None, fungsi_tts=None,
                   fungsi_input=input, fungsi_cetak=print,
                   batas_riwayat=BATAS_RIWAYAT, fungsi_scan=None):
-    global daftar_pesan_aktif, pilih_pesan
+    global daftar_pesan_aktif, pilih_pesan, minta_scan
+    minta_scan = False
     if daftar_pesan is None:
         daftar_pesan = daftar_pesan_aktif
     else:
@@ -577,6 +580,8 @@ def jalankan_menu(daftar_pesan=None, fungsi_kirim=None, fungsi_cek_koneksi=None,
         elif rt.sama_salah_satu(pilihan, ("3", "status")):
             buka_status(fungsi_cek_koneksi, fungsi_cek_tts, fungsi_cek_stt,
                         fungsi_scan, fungsi_input, fungsi_cetak)
+            if minta_scan:
+                break
         elif rt.sama_salah_satu(pilihan, ("4", "balas")):
             balas_pesan(daftar_pesan, fungsi_kirim, fungsi_input, fungsi_cetak)
         elif rt.sama_salah_satu(pilihan, ("5", "keluar", "exit", "x")):

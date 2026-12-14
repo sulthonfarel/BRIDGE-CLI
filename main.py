@@ -1,5 +1,6 @@
 """BRIDGE - program utama. Materi: Pertemuan 2-4, 6, 7, 9, dan 14."""
 
+import socket
 import threading
 
 from inti import alur_percakapan
@@ -107,11 +108,9 @@ def tanya_nama():
             print("Pilihan tidak tersedia.")
             suara_tts.ucapkan("Pilihan tidak tersedia.")
 
-# Jalankan program utama.
-def main():
-    nama = tanya_nama()
-    peran = pilih_peran()
 
+# Satu sesi chat: sambungkan, ngobrol, lalu tutup.
+def sesi_chat(nama, peran):
     if peran == "tunanetra":
         suara_tts.ucapkan("Memindai perangkat di sekitar.")
     sambungan, nama_lawan = koneksi.cari_dan_sambung(nama, peran)
@@ -130,6 +129,9 @@ def main():
     def cek_koneksi():
         return "Terhubung dengan " + nama_lawan
 
+    def cari_scan():
+        return "Perangkat tersambung: " + nama_lawan
+
     # Kirim status aktivitas ke lawan bicara.
     def kirim_status(status):
         return alur_percakapan.kirim_status(sambungan, status)
@@ -138,11 +140,12 @@ def main():
     def ubah_status(status):
         antarmuka_teks.atur_status_tunanetra(status)
 
-    threading.Thread(
+    penerima = threading.Thread(
         target=alur_percakapan.terima_pesan,
         args=(file_koneksi, peran, nama_lawan, daftar_pesan, tampilkan, ubah_status),
         daemon=True,
-    ).start()
+    )
+    penerima.start()
     alur_percakapan.mulai()
 
     alur_percakapan.bilang(peran, "Terhubung dengan " + nama_lawan + "!")
@@ -160,10 +163,37 @@ def main():
             fungsi_cek_koneksi=cek_koneksi,
             fungsi_cek_tts=suara_tts.cek_status,
             fungsi_cek_stt=suara_stt.cek_status,
+            fungsi_scan=cari_scan,
         )
 
+    # Tutup koneksi lama sebelum keluar atau scan ulang.
     alur_percakapan.hentikan()
+    try:
+        sambungan.shutdown(socket.SHUT_RDWR)   # bangunkan thread penerima
+    except OSError:
+        pass                                   # sudah terputus, abaikan
+    penerima.join(timeout=2)                   # tunggu thread lama selesai
+    file_koneksi.close()
     sambungan.close()
+
+    # Reset status "menunggu" supaya tidak terbawa ke sesi baru.
+    antarmuka_teks.MENUNGGU_TUNANETRA = False
+
+    # True artinya user minta cari perangkat lagi.
+    if peran == "tunanetra":
+        return antarmuka_suara.minta_scan
+    return antarmuka_teks.minta_scan
+
+
+# Jalankan program utama.
+def main():
+    nama = tanya_nama()
+    peran = pilih_peran()
+
+    while sesi_chat(nama, peran):   # ulang selama user minta scan
+        antarmuka_suara.bersihkan()
+        print("Mencari perangkat. Mohon tunggu.")
+
     print("BRIDGE ditutup.")
 
 
