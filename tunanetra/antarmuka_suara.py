@@ -562,7 +562,7 @@ def jalankan():
             keluar()
         else:
             bicara("Pilihan tidak dikenal. Ketik 1 sampai 4, atau gunakan panah atas dan bawah.")
-    print("BRIDGE ditutup.")
+    
 
 
 # Contoh pemakaian langsung dari root: python -m tunanetra.antarmuka_suara
