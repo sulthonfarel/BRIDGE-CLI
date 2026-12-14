@@ -37,11 +37,12 @@ minta_scan = False
 
 # Atur data koneksi dari main.py sebelum chat dimulai.
 def atur_koneksi(nama_baru, lawan_baru, info_koneksi, daftar):
-    global nama_saya, nama_lawan, koneksi, daftar_pesan
+    global nama_saya, nama_lawan, koneksi, daftar_pesan, minta_scan
     nama_saya = nama_baru
     nama_lawan = lawan_baru
     koneksi = info_koneksi
     daftar_pesan = daftar
+    minta_scan = False
 
 
 # Teks rata tengah tanpa method center.
@@ -527,8 +528,9 @@ def buka_status():
 
 # Tutup antarmuka chat.
 def keluar():
-    global berjalan
+    global berjalan, minta_scan
     berjalan = False
+    minta_scan = False
     if LAYAR_TTY:
         print("")
     bicara("BRIDGE ditutup. Sampai jumpa.")

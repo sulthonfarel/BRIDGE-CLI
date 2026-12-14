@@ -32,12 +32,14 @@ pilih_pesan = 0
 draf_pesan = ""
 MENUNGGU_TUNANETRA = False
 _status_berubah = False
+fungsi_scan = None
 minta_scan = False
+LAWAN_KELUAR = False
 
 
 # Atur data koneksi dan identitas eksplisit dari main.py sebelum chat dimulai.
 def atur_koneksi(nama_baru, lawan_baru, info_koneksi="jaringan lokal", daftar=None):
-    global nama_saya, nama_lawan, koneksi, daftar_pesan_aktif
+    global nama_saya, nama_lawan, koneksi, daftar_pesan_aktif, LAWAN_KELUAR, MENUNGGU_TUNANETRA
     if nama_baru:
         nama_saya = nama_baru
     if lawan_baru:
@@ -46,6 +48,8 @@ def atur_koneksi(nama_baru, lawan_baru, info_koneksi="jaringan lokal", daftar=No
         koneksi = info_koneksi
     if daftar is not None:
         daftar_pesan_aktif = daftar
+    LAWAN_KELUAR = False
+    MENUNGGU_TUNANETRA = False
 
 # Cari perangkat lewat modul jaringan, hasilnya ditampilkan sebagai teks.
 def cari_perangkat(scan_parameter=None, fungsi_cetak=print):
@@ -60,13 +64,15 @@ def cari_perangkat(scan_parameter=None, fungsi_cetak=print):
     return "[Scan Perangkat] " + str(hasil)
 
 
-# Catat status dari tunanetra: sedang merekam atau sudah selesai.
+# Catat status lawan: sedang merekam, sudah selesai, atau keluar.
 def atur_status_tunanetra(status):
-    global MENUNGGU_TUNANETRA, _status_berubah
+    global MENUNGGU_TUNANETRA, _status_berubah, LAWAN_KELUAR
     if status == "merekam":
         MENUNGGU_TUNANETRA = True
     elif status == "selesai":
         MENUNGGU_TUNANETRA = False
+    elif status == "keluar":
+        LAWAN_KELUAR = True
     _status_berubah = True
 
 
@@ -558,6 +564,10 @@ def jalankan_menu(daftar_pesan=None, fungsi_kirim=None, fungsi_cek_koneksi=None,
 
         if fungsi_input is input and msvcrt is not None and sys.stdin.isatty():
             fungsi_cetak("Pilih: ", end="", flush=True)
+
+        # Ditampilkan di bawah menu, sama seperti di layar tunanetra.
+        if LAWAN_KELUAR:
+            fungsi_cetak("\n[!] Lawan bicara keluar.")
 
         pilihan = baca_aksi_menu(jumlah_awal, fungsi_input)
 

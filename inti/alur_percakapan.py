@@ -58,6 +58,9 @@ def terima_pesan(file_koneksi, peran, nama_lawan, daftar_pesan, tampilkan=None,
                 ubah_status("selesai")
             if _AKTIF:
                 bilang(peran, "\n[!] Lawan bicara keluar.")
+                # Simpan juga di status layar supaya tidak hilang saat digambar ulang.
+                if ubah_status is not None:
+                    ubah_status("keluar")
             break
 
         # Paket status tidak disimpan sebagai pesan biasa.

@@ -173,7 +173,6 @@ def sesi_chat(nama, peran):
     except OSError:
         pass                                   # sudah terputus, abaikan
     penerima.join(timeout=2)                   # tunggu thread lama selesai
-    file_koneksi.close()
     sambungan.close()
 
     # Reset status "menunggu" supaya tidak terbawa ke sesi baru.
