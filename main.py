@@ -158,5 +158,20 @@ def main():
     print("BRIDGE ditutup.")
 
 
+# Tutup percakapan dengan rapi saat pengguna menekan Ctrl+C.
+def keluar_dengan_rapi():
+    alur_percakapan.hentikan()
+    print("")
+    print("BRIDGE ditutup.")
+
+
+# Jalankan program utama; Ctrl+C dianggap sebagai perintah keluar.
+def jalankan_main():
+    try:
+        main()
+    except KeyboardInterrupt:
+        keluar_dengan_rapi()
+
+
 if __name__ == "__main__":
-    main()
+    jalankan_main()
