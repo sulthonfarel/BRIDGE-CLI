@@ -37,7 +37,7 @@ def tunggu_dari(srv):
 
 
 def cari_dan_sambung(nama_saya, peran):
-    id_saya = str(random.randint(1000, 9999))  # ID acak 4 digit sesuai slide
+    id_saya = str(random.randint(1000, 9999))
     sedang_cari = True
 
     # Tahap 1: Siarkan keberadaan laptop ini tiap 0,5 detik lewat UDP
@@ -117,7 +117,7 @@ def cari_dan_sambung(nama_saya, peran):
             print(f"{nama_lawan} belum terhubung. Memindai ulang...")
             continue
 
-        sedang_cari = False  # Hentikan siaran UDP setelah TCP berhasil nyambung
+        sedang_cari = False
         penerima.close()
         return sock, nama_lawan
 

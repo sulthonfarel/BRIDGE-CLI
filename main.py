@@ -144,6 +144,7 @@ def main():
         antarmuka_suara.fungsi_kirim = kirim
         antarmuka_suara.jalankan()
     else:
+        antarmuka_teks.atur_koneksi(nama, nama_lawan, "jaringan lokal", daftar_pesan)
         antarmuka_teks.jalankan_menu(
             daftar_pesan,
             fungsi_kirim=kirim,
