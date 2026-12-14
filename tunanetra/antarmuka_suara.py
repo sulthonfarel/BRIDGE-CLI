@@ -32,6 +32,7 @@ balas_ke = -1
 berjalan = True
 fungsi_kirim = None
 fungsi_status = None
+fungsi_scan = None 
 
 
 # Atur data koneksi dari main.py sebelum chat dimulai.
@@ -41,6 +42,14 @@ def atur_koneksi(nama_baru, lawan_baru, info_koneksi, daftar):
     nama_lawan = lawan_baru
     koneksi = info_koneksi
     daftar_pesan = daftar
+
+def cari_perangkat():
+    if fungsi_scan == None:
+        bicara("Cari perangkat belum tersambung ke modul jaringan.")
+        return
+    bicara("Mencari perangkat. Mohon tunggu.")
+    hasil = fungsi_scan()
+    bicara(str(hasil))
 
 
 # Teks rata tengah tanpa method center.
@@ -513,8 +522,8 @@ def buka_status():
                 hasil = "TTS tidak tersedia. Suara tidak dapat diputar."
             bicara(hasil + " Ketik 1 cek sinyal, 3 cari perangkat, 4 kembali.")
         elif pilih == "3":
-            bicara("Pencarian perangkat dipegang modul jaringan. "
-                   "Ketik 1 cek sinyal, 2 tes suara, 4 kembali.")
+            cari_perangkat()
+            bicara("Ketik 1 cek sinyal, 2 tes suara, 4 kembali.")
         elif pilih == "4" or pilih == "":
             return
         else:
