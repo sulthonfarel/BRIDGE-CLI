@@ -30,6 +30,8 @@ koneksi = "jaringan lokal"
 daftar_pesan_aktif = []
 pilih_pesan = 0
 draf_pesan = ""
+MENUNGGU_TUNANETRA = False
+_status_berubah = False
 
 
 # Atur data koneksi dan identitas eksplisit dari main.py sebelum chat dimulai.
@@ -43,6 +45,24 @@ def atur_koneksi(nama_baru, lawan_baru, info_koneksi="jaringan lokal", daftar=No
         koneksi = info_koneksi
     if daftar is not None:
         daftar_pesan_aktif = daftar
+
+
+# Catat status dari tunanetra: sedang merekam atau sudah selesai.
+def atur_status_tunanetra(status):
+    global MENUNGGU_TUNANETRA, _status_berubah
+    if status == "merekam":
+        MENUNGGU_TUNANETRA = True
+    elif status == "selesai":
+        MENUNGGU_TUNANETRA = False
+    _status_berubah = True
+
+
+# Tahan pengiriman saat tunanetra sedang mengirim pesan.
+def sedang_menunggu(fungsi_cetak=print):
+    if MENUNGGU_TUNANETRA:
+        fungsi_cetak("Status   : menunggu tunanetra yang sedang mengirim pesan...")
+        return True
+    return False
 
 
 # Ambil identitas cadangan bila atur_koneksi belum dipanggil dari main.py.
@@ -145,11 +165,15 @@ def cari_nomor_balasan(daftar_pesan, item_pesan, batas_indeks):
     return 0
 
 
-# Baca satu tombol atau baris perintah; kembalikan "baru" bila jumlah pesan berubah.
+# Baca satu tombol atau baris perintah; kembalikan "baru" bila ada perubahan.
 def baca_aksi_menu(jumlah_awal, fungsi_input=input):
+    global _status_berubah
     if fungsi_input is input and msvcrt is not None and sys.stdin.isatty():
         while True:
             if jumlah_awal >= 0 and len(daftar_pesan_aktif) != jumlah_awal:
+                return "baru"
+            if _status_berubah:
+                _status_berubah = False
                 return "baru"
             if msvcrt.kbhit():
                 huruf = msvcrt.getwch()
@@ -202,7 +226,10 @@ def teks_layar(daftar_pesan):
     teks = kepala("RUANG CHAT TEKS") + "\n"
     teks = teks + "Saya     : " + nama_saya + "\n"
     teks = teks + "Lawan    : " + nama_lawan + "\n"
-    teks = teks + "Koneksi  : " + koneksi + "\n\n"
+    teks = teks + "Koneksi  : " + koneksi + "\n"
+    if MENUNGGU_TUNANETRA:
+        teks = teks + "Status   : menunggu tunanetra yang sedang mengirim pesan...\n"
+    teks = teks + "\n"
     teks = teks + "Pesan (panah atas/bawah memilih pesan):\n"
 
     if jumlah == 0:
@@ -356,6 +383,8 @@ def tampilkan_riwayat(daftar_pesan, batas=BATAS_RIWAYAT, fungsi_cetak=print,
 def kirim_pesan(daftar_pesan, fungsi_kirim=None, fungsi_input=input,
                 fungsi_cetak=print, indeks_balas=-1):
     global pilih_pesan, draf_pesan
+    if sedang_menunggu(fungsi_cetak):
+        return None
     teks_target = ""
     nomor_target = 0
     if 0 <= indeks_balas < len(daftar_pesan):
@@ -389,6 +418,9 @@ def kirim_pesan(daftar_pesan, fungsi_kirim=None, fungsi_input=input,
                 return None
 
         draf_pesan = teks
+        if sedang_menunggu(fungsi_cetak):
+            fungsi_cetak("Pesan disimpan sebagai draf. Silakan kirim setelah tunanetra selesai.")
+            return None
         berhasil, pesan = rt.kirim_lewat_callback(fungsi_kirim, teks, teks_target, "Pesan")
         if not berhasil:
             fungsi_cetak(rapi(pesan, LEBAR - 2))
@@ -417,6 +449,8 @@ def kirim_pesan(daftar_pesan, fungsi_kirim=None, fungsi_input=input,
 
 # Pilih nomor pesan dari daftar riwayat yang ditampilkan lalu kirim balasan.
 def balas_pesan(daftar_pesan, fungsi_kirim=None, fungsi_input=input, fungsi_cetak=print):
+    if sedang_menunggu(fungsi_cetak):
+        return None
     data = tampilkan_riwayat(daftar_pesan, BATAS_RIWAYAT, fungsi_cetak, jeda=False)
     if len(data) == 0:
         rt.baca_input("Tekan Enter untuk kembali...", fungsi_input)

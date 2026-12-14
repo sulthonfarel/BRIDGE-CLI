@@ -130,9 +130,17 @@ def main():
     def cek_koneksi():
         return "Terhubung dengan " + nama_lawan
 
+    # Kirim status aktivitas ke lawan bicara.
+    def kirim_status(status):
+        return alur_percakapan.kirim_status(sambungan, status)
+
+    # Terima status aktivitas dari lawan bicara.
+    def ubah_status(status):
+        antarmuka_teks.atur_status_tunanetra(status)
+
     threading.Thread(
         target=alur_percakapan.terima_pesan,
-        args=(file_koneksi, peran, nama_lawan, daftar_pesan, tampilkan),
+        args=(file_koneksi, peran, nama_lawan, daftar_pesan, tampilkan, ubah_status),
         daemon=True,
     ).start()
     alur_percakapan.mulai()
@@ -142,6 +150,7 @@ def main():
     if peran == "tunanetra":
         antarmuka_suara.atur_koneksi(nama, nama_lawan, "jaringan lokal", daftar_pesan)
         antarmuka_suara.fungsi_kirim = kirim
+        antarmuka_suara.fungsi_status = kirim_status
         antarmuka_suara.jalankan()
     else:
         antarmuka_teks.atur_koneksi(nama, nama_lawan, "jaringan lokal", daftar_pesan)
