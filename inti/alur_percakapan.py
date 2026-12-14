@@ -28,6 +28,11 @@ def bilang(peran, teks):
         suara_tts.ucapkan(teks)
 
 
+# Kirim status aktivitas ke lawan, misalnya saat tunanetra sedang merekam.
+def kirim_status(sambungan, status):
+    return koneksi.kirim_paket(sambungan, {"jenis": "status", "status": status})
+
+
 # Simpan ke riwayat lalu kirim pesan ke lawan bicara.
 def kirim_pesan(sambungan, peran, nama_saya, isi, balas=""):
     waktu = time.strftime("%H:%M")
@@ -44,13 +49,22 @@ def kirim_pesan(sambungan, peran, nama_saya, isi, balas=""):
 
 
 # Jalankan di thread latar belakang untuk menerima pesan terus-menerus.
-def terima_pesan(file_koneksi, peran, nama_lawan, daftar_pesan, tampilkan=None):
+def terima_pesan(file_koneksi, peran, nama_lawan, daftar_pesan, tampilkan=None,
+                 ubah_status=None):
     while True:
         paket = koneksi.baca_paket(file_koneksi)
         if not paket:
+            if ubah_status is not None:
+                ubah_status("selesai")
             if _AKTIF:
                 bilang(peran, "\n[!] Lawan bicara keluar.")
             break
+
+        # Paket status tidak disimpan sebagai pesan biasa.
+        if paket.get("jenis", "pesan") == "status":
+            if ubah_status is not None:
+                ubah_status(paket.get("status", ""))
+            continue
 
         isi = paket.get("isi", "")
         waktu = paket.get("waktu", time.strftime("%H:%M"))

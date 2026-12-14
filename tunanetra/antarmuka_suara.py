@@ -31,6 +31,8 @@ draf = ""
 balas_ke = -1
 berjalan = True
 fungsi_kirim = None
+fungsi_status = None
+minta_scan = False
 
 
 # Atur data koneksi dari main.py sebelum chat dimulai.
@@ -130,9 +132,17 @@ def baca_tombol(jumlah_awal=-1):
     return jawab
 
 
+# Kabari main.py bahwa perekaman dimulai atau sudah selesai.
+def kirim_status(status):
+    if fungsi_status != None:
+        fungsi_status(status)
+
+
 # Rekam suara lalu ubah menjadi teks. Hasil kosong berarti STT gagal.
 def rekam():
+    kirim_status("merekam")
     hasil = suara_stt.dengarkan()
+    kirim_status("selesai")
     if not hasil:
         return ""
     return hasil.strip()
@@ -477,6 +487,7 @@ def buka_riwayat():
 
 # ---- Status ----
 def buka_status():
+    global berjalan, minta_scan
     pertama = True
     while True:
         tampilkan_status()
@@ -504,8 +515,10 @@ def buka_status():
                 hasil = "TTS tidak tersedia. Suara tidak dapat diputar."
             bicara(hasil + " Ketik 1 cek sinyal, 3 cari perangkat, 4 kembali.")
         elif pilih == "3":
-            bicara("Pencarian perangkat dipegang modul jaringan. "
-                   "Ketik 1 cek sinyal, 2 tes suara, 4 kembali.")
+            bicara_tunggu("Mencari perangkat. Mohon tunggu.")
+            minta_scan = True
+            berjalan = False    # hentikan loop di jalankan()
+            return
         elif pilih == "4" or pilih == "":
             return
         else:
@@ -562,7 +575,7 @@ def jalankan():
             keluar()
         else:
             bicara("Pilihan tidak dikenal. Ketik 1 sampai 4, atau gunakan panah atas dan bawah.")
-    print("BRIDGE ditutup.")
+    
 
 
 # Contoh pemakaian langsung dari root: python -m tunanetra.antarmuka_suara

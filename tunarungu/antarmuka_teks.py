@@ -30,6 +30,9 @@ koneksi = "jaringan lokal"
 daftar_pesan_aktif = []
 pilih_pesan = 0
 draf_pesan = ""
+MENUNGGU_TUNANETRA = False
+_status_berubah = False
+minta_scan = False
 
 
 # Atur data koneksi dan identitas eksplisit dari main.py sebelum chat dimulai.
@@ -43,6 +46,36 @@ def atur_koneksi(nama_baru, lawan_baru, info_koneksi="jaringan lokal", daftar=No
         koneksi = info_koneksi
     if daftar is not None:
         daftar_pesan_aktif = daftar
+
+# Cari perangkat lewat modul jaringan, hasilnya ditampilkan sebagai teks.
+def cari_perangkat(scan_parameter=None, fungsi_cetak=print):
+    scan = scan_parameter if scan_parameter is not None else fungsi_scan
+    if scan is None:
+        return "Cari perangkat belum tersambung ke modul jaringan."
+    fungsi_cetak("Mencari perangkat. Mohon tunggu.")
+    try:
+        hasil = scan()
+    except Exception as error:
+        return "Gagal mencari perangkat: " + str(error)
+    return "[Scan Perangkat] " + str(hasil)
+
+
+# Catat status dari tunanetra: sedang merekam atau sudah selesai.
+def atur_status_tunanetra(status):
+    global MENUNGGU_TUNANETRA, _status_berubah
+    if status == "merekam":
+        MENUNGGU_TUNANETRA = True
+    elif status == "selesai":
+        MENUNGGU_TUNANETRA = False
+    _status_berubah = True
+
+
+# Tahan pengiriman saat tunanetra sedang mengirim pesan.
+def sedang_menunggu(fungsi_cetak=print):
+    if MENUNGGU_TUNANETRA:
+        fungsi_cetak("Status   : menunggu tunanetra yang sedang mengirim pesan...")
+        return True
+    return False
 
 
 # Ambil identitas cadangan bila atur_koneksi belum dipanggil dari main.py.
@@ -145,11 +178,15 @@ def cari_nomor_balasan(daftar_pesan, item_pesan, batas_indeks):
     return 0
 
 
-# Baca satu tombol atau baris perintah; kembalikan "baru" bila jumlah pesan berubah.
+# Baca satu tombol atau baris perintah; kembalikan "baru" bila ada perubahan.
 def baca_aksi_menu(jumlah_awal, fungsi_input=input):
+    global _status_berubah
     if fungsi_input is input and msvcrt is not None and sys.stdin.isatty():
         while True:
             if jumlah_awal >= 0 and len(daftar_pesan_aktif) != jumlah_awal:
+                return "baru"
+            if _status_berubah:
+                _status_berubah = False
                 return "baru"
             if msvcrt.kbhit():
                 huruf = msvcrt.getwch()
@@ -202,7 +239,10 @@ def teks_layar(daftar_pesan):
     teks = kepala("RUANG CHAT TEKS") + "\n"
     teks = teks + "Saya     : " + nama_saya + "\n"
     teks = teks + "Lawan    : " + nama_lawan + "\n"
-    teks = teks + "Koneksi  : " + koneksi + "\n\n"
+    teks = teks + "Koneksi  : " + koneksi + "\n"
+    if MENUNGGU_TUNANETRA:
+        teks = teks + "Status   : menunggu tunanetra yang sedang mengirim pesan...\n"
+    teks = teks + "\n"
     teks = teks + "Pesan (panah atas/bawah memilih pesan):\n"
 
     if jumlah == 0:
@@ -356,6 +396,8 @@ def tampilkan_riwayat(daftar_pesan, batas=BATAS_RIWAYAT, fungsi_cetak=print,
 def kirim_pesan(daftar_pesan, fungsi_kirim=None, fungsi_input=input,
                 fungsi_cetak=print, indeks_balas=-1):
     global pilih_pesan, draf_pesan
+    if sedang_menunggu(fungsi_cetak):
+        return None
     teks_target = ""
     nomor_target = 0
     if 0 <= indeks_balas < len(daftar_pesan):
@@ -389,6 +431,9 @@ def kirim_pesan(daftar_pesan, fungsi_kirim=None, fungsi_input=input,
                 return None
 
         draf_pesan = teks
+        if sedang_menunggu(fungsi_cetak):
+            fungsi_cetak("Pesan disimpan sebagai draf. Silakan kirim setelah tunanetra selesai.")
+            return None
         berhasil, pesan = rt.kirim_lewat_callback(fungsi_kirim, teks, teks_target, "Pesan")
         if not berhasil:
             fungsi_cetak(rapi(pesan, LEBAR - 2))
@@ -417,6 +462,8 @@ def kirim_pesan(daftar_pesan, fungsi_kirim=None, fungsi_input=input,
 
 # Pilih nomor pesan dari daftar riwayat yang ditampilkan lalu kirim balasan.
 def balas_pesan(daftar_pesan, fungsi_kirim=None, fungsi_input=input, fungsi_cetak=print):
+    if sedang_menunggu(fungsi_cetak):
+        return None
     data = tampilkan_riwayat(daftar_pesan, BATAS_RIWAYAT, fungsi_cetak, jeda=False)
     if len(data) == 0:
         rt.baca_input("Tekan Enter untuk kembali...", fungsi_input)
@@ -446,6 +493,7 @@ def balas_pesan(daftar_pesan, fungsi_kirim=None, fungsi_input=input, fungsi_ceta
 # Tampilkan layar status koneksi, audio, dan opsi scan ulang perangkat.
 def buka_status(fungsi_cek_koneksi=None, fungsi_cek_tts=None, fungsi_cek_stt=None,
                 fungsi_scan=None, fungsi_input=input, fungsi_cetak=print):
+    global minta_scan
     catatan_aksi = ""
     while True:
         bersihkan()
@@ -477,11 +525,8 @@ def buka_status(fungsi_cek_koneksi=None, fungsi_cek_tts=None, fungsi_cek_stt=Non
             hasil_baru = status.ambil_status(fungsi_cek_koneksi, fungsi_cek_tts, fungsi_cek_stt)
             catatan_aksi = "[Cek Sinyal] " + status.format_status(hasil_baru)
         elif rt.sama_salah_satu(pilih, ("2", "scan", "cari")):
-            if fungsi_scan is not None:
-                hasil_scan = fungsi_scan()
-                catatan_aksi = "[Scan Perangkat] " + str(hasil_scan)
-            else:
-                catatan_aksi = "[Scan Perangkat] Memindai ulang koneksi dengan " + nama_lawan + " lewat " + koneksi + "..."
+            minta_scan = True
+            return
         elif rt.sama_salah_satu(pilih, ("3", "kembali", "0", "")):
             return
         else:
@@ -493,7 +538,8 @@ def jalankan_menu(daftar_pesan=None, fungsi_kirim=None, fungsi_cek_koneksi=None,
                   fungsi_cek_tts=None, fungsi_cek_stt=None, fungsi_tts=None,
                   fungsi_input=input, fungsi_cetak=print,
                   batas_riwayat=BATAS_RIWAYAT, fungsi_scan=None):
-    global daftar_pesan_aktif, pilih_pesan
+    global daftar_pesan_aktif, pilih_pesan, minta_scan
+    minta_scan = False
     if daftar_pesan is None:
         daftar_pesan = daftar_pesan_aktif
     else:
@@ -534,6 +580,8 @@ def jalankan_menu(daftar_pesan=None, fungsi_kirim=None, fungsi_cek_koneksi=None,
         elif rt.sama_salah_satu(pilihan, ("3", "status")):
             buka_status(fungsi_cek_koneksi, fungsi_cek_tts, fungsi_cek_stt,
                         fungsi_scan, fungsi_input, fungsi_cetak)
+            if minta_scan:
+                break
         elif rt.sama_salah_satu(pilihan, ("4", "balas")):
             balas_pesan(daftar_pesan, fungsi_kirim, fungsi_input, fungsi_cetak)
         elif rt.sama_salah_satu(pilihan, ("5", "keluar", "exit", "x")):
