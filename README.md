@@ -55,6 +55,7 @@ Alurnya: masukkan nama > pilih peran (1 Tunanetra, 2 Tunarungu) > pilih perangka
 - Tunarungu: menu teks `[1] Kirim  [2] Riwayat  [3] Status  [4] Balas  [5] Keluar`.
 - Tunanetra: menu suara `[1] Bicara  [2] Riwayat  [3] Status  [4] Keluar`; panah atas/bawah memilih pesan, Enter membalas pesan terpilih. Setelah merekam, hasil STT dibacakan ulang: 1 kirim (Enter juga mengirim), 2 putar ulang, 3 rekam ulang, 4 batal. Bila STT gagal, sistem menawarkan rekam ulang, bukan meminta mengetik.
 - Pesan masuk langsung membarui layar chat tunanetra tanpa perlu membuka riwayat.
+- Saat tunanetra sedang merekam suara, tunarungu menampilkan status "menunggu tunanetra yang sedang mengirim pesan" dan sementara tidak bisa mengirim atau membalas pesan.
 - Riwayat percakapan disimpan ke `riwayat_pesan.jsonl` (satu baris JSON per pesan) dan tidak ikut Git.
 - Uji di satu komputer: dua terminal; satu sisi memindai lebih dulu, sisi lain menyusul.
 

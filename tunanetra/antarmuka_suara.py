@@ -31,6 +31,7 @@ draf = ""
 balas_ke = -1
 berjalan = True
 fungsi_kirim = None
+fungsi_status = None
 
 
 # Atur data koneksi dari main.py sebelum chat dimulai.
@@ -130,9 +131,17 @@ def baca_tombol(jumlah_awal=-1):
     return jawab
 
 
+# Kabari main.py bahwa perekaman dimulai atau sudah selesai.
+def kirim_status(status):
+    if fungsi_status != None:
+        fungsi_status(status)
+
+
 # Rekam suara lalu ubah menjadi teks. Hasil kosong berarti STT gagal.
 def rekam():
+    kirim_status("merekam")
     hasil = suara_stt.dengarkan()
+    kirim_status("selesai")
     if not hasil:
         return ""
     return hasil.strip()
