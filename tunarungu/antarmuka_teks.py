@@ -32,6 +32,7 @@ pilih_pesan = 0
 draf_pesan = ""
 MENUNGGU_TUNANETRA = False
 _status_berubah = False
+fungsi_scan = None
 
 
 # Atur data koneksi dan identitas eksplisit dari main.py sebelum chat dimulai.
@@ -45,6 +46,18 @@ def atur_koneksi(nama_baru, lawan_baru, info_koneksi="jaringan lokal", daftar=No
         koneksi = info_koneksi
     if daftar is not None:
         daftar_pesan_aktif = daftar
+
+# Cari perangkat lewat modul jaringan, hasilnya ditampilkan sebagai teks.
+def cari_perangkat(scan_parameter=None, fungsi_cetak=print):
+    scan = scan_parameter if scan_parameter is not None else fungsi_scan
+    if scan is None:
+        return "Cari perangkat belum tersambung ke modul jaringan."
+    fungsi_cetak("Mencari perangkat. Mohon tunggu.")
+    try:
+        hasil = scan()
+    except Exception as error:
+        return "Gagal mencari perangkat: " + str(error)
+    return "[Scan Perangkat] " + str(hasil)
 
 
 # Catat status dari tunanetra: sedang merekam atau sudah selesai.
@@ -511,11 +524,7 @@ def buka_status(fungsi_cek_koneksi=None, fungsi_cek_tts=None, fungsi_cek_stt=Non
             hasil_baru = status.ambil_status(fungsi_cek_koneksi, fungsi_cek_tts, fungsi_cek_stt)
             catatan_aksi = "[Cek Sinyal] " + status.format_status(hasil_baru)
         elif rt.sama_salah_satu(pilih, ("2", "scan", "cari")):
-            if fungsi_scan is not None:
-                hasil_scan = fungsi_scan()
-                catatan_aksi = "[Scan Perangkat] " + str(hasil_scan)
-            else:
-                catatan_aksi = "[Scan Perangkat] Memindai ulang koneksi dengan " + nama_lawan + " lewat " + koneksi + "..."
+            catatan_aksi = cari_perangkat(fungsi_scan, fungsi_cetak)
         elif rt.sama_salah_satu(pilih, ("3", "kembali", "0", "")):
             return
         else:
