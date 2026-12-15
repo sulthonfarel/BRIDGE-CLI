@@ -234,6 +234,7 @@ def teks_menu():
     teks = teks + "3. Status\n"
     teks = teks + "4. Balas pesan\n"
     teks = teks + "5. Keluar\n"
+    teks = teks + "6. Cari pesan\n"
     return teks
 
 
@@ -396,6 +397,44 @@ def tampilkan_riwayat(daftar_pesan, batas=BATAS_RIWAYAT, fungsi_cetak=print,
                     data = rp.ambil_riwayat(daftar_pesan, batas)
                     nomor_awal = len(daftar_pesan) - len(data) + 1
                     nomor_akhir = len(daftar_pesan)
+
+
+# Cari pesan lewat kata kunci (linear search), lalu buka detailnya.
+def cari_riwayat(daftar_pesan, fungsi_kirim=None, fungsi_input=input, fungsi_cetak=print):
+    kata = rp.rapikan_teks(rt.baca_input("Kata yang dicari (kosongkan untuk batal): ", fungsi_input))
+    if kata == "":
+        return
+    catatan = ""
+    while True:
+        hasil = rp.cari_pesan(daftar_pesan, kata)
+        bersihkan()
+        teks = kepala("CARI PESAN") + "\n"
+        teks = teks + 'Kata kunci : "' + kata + '"\n\n'
+        if len(hasil) == 0:
+            teks = teks + "  (Tidak ada pesan yang cocok)\n"
+            fungsi_cetak(teks)
+            rt.baca_input("Tekan Enter untuk kembali...", fungsi_input)
+            return
+        for indeks in hasil:
+            p = daftar_pesan[indeks]
+            pengirim = p.get("pengirim", nama_saya if p.get("keluar") else nama_lawan)
+            teks = teks + "%2d. %s: %s\n" % (indeks + 1, pengirim, potong(p.get("teks", ""), LEBAR - 18))
+        teks = teks + "\nDitemukan %d pesan.\n" % len(hasil)
+        if catatan != "":
+            teks = teks + catatan + "\n"
+        fungsi_cetak(teks)
+
+        catatan = ""
+        jawab = rp.rapikan_teks(rt.baca_input("Ketik nomor pesan untuk baca penuh, atau 0 kembali: ", fungsi_input))
+        if jawab == "" or jawab == "0":
+            return
+        if adalah_angka(jawab) and (int(jawab) - 1) in hasil:
+            nomor = int(jawab)
+            aksi = tampilkan_detail_pesan(daftar_pesan, nomor - 1, fungsi_input, fungsi_cetak)
+            if aksi == "balas":
+                kirim_pesan(daftar_pesan, fungsi_kirim, fungsi_input, fungsi_cetak, indeks_balas=nomor - 1)
+        else:
+            catatan = "Nomor tidak ada di hasil pencarian."
 
 
 # Kirim pesan baru atau balasan dengan penyimpanan draf bila gagal terkirim.
@@ -596,8 +635,10 @@ def jalankan_menu(daftar_pesan=None, fungsi_kirim=None, fungsi_cek_koneksi=None,
             balas_pesan(daftar_pesan, fungsi_kirim, fungsi_input, fungsi_cetak)
         elif rt.sama_salah_satu(pilihan, ("5", "keluar", "exit", "x")):
             break
+        elif rt.sama_salah_satu(pilihan, ("6", "cari")):
+            cari_riwayat(daftar_pesan, fungsi_kirim, fungsi_input, fungsi_cetak)
         else:
-            fungsi_cetak("\nPilihan tidak dikenal. Gunakan panah atas/bawah atau ketik 1-5.")
+            fungsi_cetak("\nPilihan tidak dikenal. Gunakan panah atas/bawah atau ketik 1-6.")
             rt.baca_input("Tekan Enter untuk lanjut...", fungsi_input)
 
     bersihkan()

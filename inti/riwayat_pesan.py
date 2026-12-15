@@ -108,6 +108,56 @@ def jumlah_pesan(daftar):
     return len(daftar)
 
 
+# Ubah huruf besar menjadi huruf kecil supaya pencarian tidak peka besar-kecil.
+def _huruf_kecil(teks):
+    hasil = ''
+    for huruf in teks:
+        if 'A' <= huruf <= 'Z':
+            hasil = hasil + chr(ord(huruf) + 32)
+        else:
+            hasil = hasil + huruf
+    return hasil
+
+
+# Periksa apakah kata ada di dalam teks (dicocokkan satu posisi demi satu posisi).
+def _mengandung(teks, kata):
+    panjang_kata = len(kata)
+    posisi = 0
+    while posisi + panjang_kata <= len(teks):
+        cocok = True
+        k = 0
+        while k < panjang_kata:
+            if teks[posisi + k] != kata[k]:
+                cocok = False
+                break
+            k = k + 1
+        if cocok:
+            return True
+        posisi = posisi + 1
+    return False
+
+
+# Linear search: periksa pesan dari yang pertama sampai terakhir satu per satu.
+# Mengembalikan daftar indeks pesan yang teks atau pengirimnya mengandung kata kunci.
+def cari_pesan(daftar, kata_kunci):
+    if type(daftar) != list:
+        return []
+    kata = _huruf_kecil(rapikan_teks(kata_kunci))
+    if kata == '':
+        return []
+    hasil = []
+    indeks = 0
+    while indeks < len(daftar):
+        item = daftar[indeks]
+        if type(item) == dict:
+            teks = _huruf_kecil(str(item.get('teks', '')))
+            pengirim = _huruf_kecil(str(item.get('pengirim', '')))
+            if _mengandung(teks, kata) or _mengandung(pengirim, kata):
+                hasil.append(indeks)
+        indeks = indeks + 1
+    return hasil
+
+
 # Simpan satu pesan ke file JSON Lines beserta arah dan nama lawan bicara.
 def simpan(pesan, arah, nama):
     if type(pesan) != dict:
